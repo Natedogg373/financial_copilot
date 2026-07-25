@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Architecture · Financial Copilot</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="nav">
+      <a class="brand" href="index.html">Financial Copilot</a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="setup.html">Setup</a>
+        <a href="architecture.html" class="active">Architecture</a>
+        <a href="data-model.html">Data model</a>
+        <a href="api.html">API reference</a>
+        <a href="sandbox-to-prod.html">Sandbox → prod</a>
+      </nav>
+    </aside>
+    <main>
+      <p class="eyebrow">Architecture</p>
+      <h1>How the backbone fits together</h1>
+
+      <section>
+        <h2>Components</h2>
+        <table>
+          <thead><tr><th>Piece</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td>React UI</td><td>Plaid Link, institution list, sync controls, balances / recent txns</td></tr>
+            <tr><td>Flask API</td><td>Blueprints for plaid, sync, accounts, mart; CORS for Vite origin</td></tr>
+            <tr><td>Plaid client</td><td>Link token, exchange, accounts, transactions/sync, investments holdings</td></tr>
+            <tr><td>Ingest service</td><td>Archive to <code>raw</code>, upsert <code>core</code>, trigger mart refresh</td></tr>
+            <tr><td>Postgres</td><td>Three schemas: raw → core → mart</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Sync lifecycle</h2>
+        <ol>
+          <li>UI requests <code>POST /api/plaid/link-token</code>.</li>
+          <li>User completes Plaid Link; UI sends <code>public_token</code> to <code>POST /api/plaid/exchange</code>.</li>
+          <li>API stores <code>access_token</code> encrypted on <code>core.plaid_items</code>.</li>
+          <li>Immediate <code>sync_item</code>: accounts → transactions sync (cursor) → holdings (if product available).</li>
+          <li>Each Plaid response is stored in <code>raw.payloads</code>.</li>
+          <li>Normalized upserts land in <code>core.*</code>; transaction cursor in <code>raw.sync_cursors</code>.</li>
+          <li><code>refresh_marts_for_user</code> rebuilds balances, spending, net worth, cashflow.</li>
+          <li>Manual re-sync via <code>POST /api/sync/{item_id}</code> or <code>/api/sync/all</code>.</li>
+          <li><code>POST /api/sync/webhook</code> stubs Plaid webhooks (stores payload; can trigger sync).</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2>Security notes</h2>
+        <ul>
+          <li>Access tokens never leave the API; only ciphertext is persisted.</li>
+          <li>Single-user mode uses <code>DEFAULT_USER_ID</code> — no public auth yet.</li>
+          <li>Do not commit <code>.env</code>. Rotate <code>TOKEN_ENCRYPTION_KEY</code> carefully (existing ciphertext becomes unreadable).</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

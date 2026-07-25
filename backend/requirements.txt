@@ -1,0 +1,10 @@
+Flask>=3.0,<4
+Flask-CORS>=4.0,<5
+Flask-SQLAlchemy>=3.1,<4
+SQLAlchemy>=2.0,<3
+alembic>=1.13,<2
+psycopg[binary]>=3.1,<4
+python-dotenv>=1.0,<2
+cryptography>=42,<45
+plaid-python>=27.0,<30
+gunicorn>=22.0,<24

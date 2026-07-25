@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Data model · Financial Copilot</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="nav">
+      <a class="brand" href="index.html">Financial Copilot</a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="setup.html">Setup</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data-model.html" class="active">Data model</a>
+        <a href="api.html">API reference</a>
+        <a href="sandbox-to-prod.html">Sandbox → prod</a>
+      </nav>
+    </aside>
+    <main>
+      <p class="eyebrow">Data model</p>
+      <h1>Schemas: raw, core, mart</h1>
+
+      <section>
+        <h2>raw</h2>
+        <table>
+          <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>payloads</code></td><td>JSON archives of Plaid responses (accounts, transactions_sync, holdings, webhooks)</td></tr>
+            <tr><td><code>sync_cursors</code></td><td>Per-item cursor for <code>/transactions/sync</code></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>core</h2>
+        <table>
+          <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>users</code></td><td>Owner row (single personal user for now)</td></tr>
+            <tr><td><code>plaid_items</code></td><td>Linked Item + encrypted access token + sync status</td></tr>
+            <tr><td><code>accounts</code></td><td>Financial vehicles: depository, credit, investment, loan, …</td></tr>
+            <tr><td><code>transactions</code></td><td>Normalized ledger rows</td></tr>
+            <tr><td><code>securities</code></td><td>Investment security master</td></tr>
+            <tr><td><code>investment_holdings</code></td><td>Per-account positions</td></tr>
+            <tr><td><code>credit_liabilities</code></td><td>Credit-specific fields (ready for liabilities product)</td></tr>
+          </tbody>
+        </table>
+        <p>
+          Account typing follows Plaid <code>type</code> / <code>subtype</code>. Shared columns live on
+          <code>accounts</code>; vehicle-specific detail uses related tables.
+        </p>
+      </section>
+
+      <section>
+        <h2>mart</h2>
+        <table>
+          <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>account_balances_daily</code></td><td>Point-in-time balances for charts / history</td></tr>
+            <tr><td><code>spending_by_category_monthly</code></td><td>Outflows rolled by category and month</td></tr>
+            <tr><td><code>net_worth_snapshots</code></td><td>Assets − liabilities by day</td></tr>
+            <tr><td><code>cashflow_monthly</code></td><td>Inflow / outflow / net by month</td></tr>
+          </tbody>
+        </table>
+        <p>Marts are rebuilt after each successful item sync (<code>refresh_marts_for_user</code>) or via <code>POST /api/sync/marts</code>.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

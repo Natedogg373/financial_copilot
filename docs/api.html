@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>API · Financial Copilot</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="nav">
+      <a class="brand" href="index.html">Financial Copilot</a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="setup.html">Setup</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data-model.html">Data model</a>
+        <a href="api.html" class="active">API reference</a>
+        <a href="sandbox-to-prod.html">Sandbox → prod</a>
+      </nav>
+    </aside>
+    <main>
+      <p class="eyebrow">API</p>
+      <h1>HTTP reference</h1>
+      <p class="lede">Base URL locally: <code>http://localhost:5001</code> (or proxied via Vite as <code>/api</code>).</p>
+
+      <section>
+        <h2>Health</h2>
+        <pre>GET /api/health → { "status": "ok" }</pre>
+      </section>
+
+      <section>
+        <h2>Plaid</h2>
+        <pre>POST /api/plaid/link-token
+→ { "link_token": "...", "plaid_env": "sandbox" }
+
+POST /api/plaid/exchange
+body: { "public_token": "...", "metadata": { ... } }
+→ { "item": {...}, "sync": {...} }
+
+GET /api/plaid/items
+→ { "items": [ ... ] }</pre>
+      </section>
+
+      <section>
+        <h2>Sync</h2>
+        <pre>POST /api/sync/{item_id}
+POST /api/sync/all
+POST /api/sync/marts
+POST /api/sync/webhook   # Plaid webhook receiver (stub + optional sync)</pre>
+      </section>
+
+      <section>
+        <h2>Core reads</h2>
+        <pre>GET /api/accounts
+GET /api/transactions?limit=100&amp;account_id=
+GET /api/holdings</pre>
+      </section>
+
+      <section>
+        <h2>Mart reads</h2>
+        <pre>GET /api/mart/net-worth
+GET /api/mart/spending?year_month=YYYY-MM
+GET /api/mart/cashflow
+GET /api/mart/balances?as_of=YYYY-MM-DD</pre>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

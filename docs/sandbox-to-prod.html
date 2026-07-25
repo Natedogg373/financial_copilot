@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sandbox → prod · Financial Copilot</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="nav">
+      <a class="brand" href="index.html">Financial Copilot</a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="setup.html">Setup</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data-model.html">Data model</a>
+        <a href="api.html">API reference</a>
+        <a href="sandbox-to-prod.html" class="active">Sandbox → prod</a>
+      </nav>
+    </aside>
+    <main>
+      <p class="eyebrow">Environments</p>
+      <h1>From sandbox to live institutions</h1>
+
+      <section>
+        <h2>Develop in sandbox</h2>
+        <p>
+          Keep <code>PLAID_ENV=sandbox</code> with sandbox secrets. Link test institutions,
+          verify ingest into <code>raw</code>/<code>core</code>/<code>mart</code>, and exercise the UI.
+        </p>
+      </section>
+
+      <section>
+        <h2>Switch credentials</h2>
+        <ol>
+          <li>In Plaid Dashboard, copy Development or Production keys (respect your plan’s connection limits).</li>
+          <li>Update <code>.env</code>:
+            <pre>PLAID_CLIENT_ID=...
+PLAID_SECRET=...
+PLAID_ENV=production   # or development</pre>
+          </li>
+          <li>Restart the API (<code>docker compose up</code>).</li>
+          <li><strong>Re-Link</strong> real institutions in the UI. Sandbox Items and access tokens do not transfer.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2>What stays the same</h2>
+        <ul>
+          <li>Database migrations and schema</li>
+          <li>Sync pipeline and mart refresh code</li>
+          <li>API routes and frontend Link flow</li>
+        </ul>
+        <p>
+          Optional: wipe sandbox rows before going live, or keep them under the same user for comparison.
+          Production tokens must use a real <code>TOKEN_ENCRYPTION_KEY</code>.
+        </p>
+      </section>
+
+      <section>
+        <h2>Connection budget</h2>
+        <p>
+          Free / limited Plaid plans often cap linked Items (e.g. 10). Each successful Link consumes a connection.
+          Prefer sandbox for iteration; only Link production institutions you intend to keep.
+        </p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

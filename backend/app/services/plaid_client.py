@@ -1,0 +1,104 @@
+"""Plaid API client wrapper."""
+
+from __future__ import annotations
+
+from flask import current_app
+from plaid import ApiClient, Configuration
+from plaid.api import plaid_api
+from plaid.model.country_code import CountryCode
+from plaid.model.investments_holdings_get_request import InvestmentsHoldingsGetRequest
+from plaid.model.item_public_token_exchange_request import ItemPublicTokenExchangeRequest
+from plaid.model.link_token_create_request import LinkTokenCreateRequest
+from plaid.model.link_token_create_request_user import LinkTokenCreateRequestUser
+from plaid.model.products import Products
+from plaid.model.accounts_get_request import AccountsGetRequest
+from plaid.model.transactions_sync_request import TransactionsSyncRequest
+
+
+_ENV_HOST = {
+    "sandbox": "https://sandbox.plaid.com",
+    "development": "https://development.plaid.com",
+    "production": "https://production.plaid.com",
+}
+
+
+def get_plaid_client() -> plaid_api.PlaidApi:
+    env = (current_app.config.get("PLAID_ENV") or "sandbox").lower()
+    host = _ENV_HOST.get(env, _ENV_HOST["sandbox"])
+    configuration = Configuration(
+        host=host,
+        api_key={
+            "clientId": current_app.config["PLAID_CLIENT_ID"],
+            "secret": current_app.config["PLAID_SECRET"],
+        },
+    )
+    return plaid_api.PlaidApi(ApiClient(configuration))
+
+
+def _products() -> list[Products]:
+    out = []
+    for name in current_app.config["PLAID_PRODUCTS"]:
+        try:
+            out.append(Products(name))
+        except ValueError:
+            continue
+    return out or [Products("transactions")]
+
+
+def _countries() -> list[CountryCode]:
+    out = []
+    for code in current_app.config["PLAID_COUNTRY_CODES"]:
+        try:
+            out.append(CountryCode(code))
+        except ValueError:
+            continue
+    return out or [CountryCode("US")]
+
+
+def create_link_token(client_user_id: str) -> str:
+    client = get_plaid_client()
+    req = LinkTokenCreateRequest(
+        products=_products(),
+        client_name="Financial Copilot",
+        country_codes=_countries(),
+        language="en",
+        user=LinkTokenCreateRequestUser(client_user_id=client_user_id),
+    )
+    redirect = current_app.config.get("PLAID_REDIRECT_URI")
+    if redirect:
+        req.redirect_uri = redirect
+    resp = client.link_token_create(req)
+    return resp["link_token"]
+
+
+def exchange_public_token(public_token: str) -> dict:
+    client = get_plaid_client()
+    req = ItemPublicTokenExchangeRequest(public_token=public_token)
+    resp = client.item_public_token_exchange(req)
+    return {
+        "access_token": resp["access_token"],
+        "item_id": resp["item_id"],
+    }
+
+
+def get_accounts(access_token: str) -> dict:
+    client = get_plaid_client()
+    resp = client.accounts_get(AccountsGetRequest(access_token=access_token))
+    return resp.to_dict()
+
+
+def sync_transactions(access_token: str, cursor: str | None = None) -> dict:
+    client = get_plaid_client()
+    kwargs: dict = {"access_token": access_token}
+    if cursor:
+        kwargs["cursor"] = cursor
+    resp = client.transactions_sync(TransactionsSyncRequest(**kwargs))
+    return resp.to_dict()
+
+
+def get_investment_holdings(access_token: str) -> dict:
+    client = get_plaid_client()
+    resp = client.investments_holdings_get(
+        InvestmentsHoldingsGetRequest(access_token=access_token)
+    )
+    return resp.to_dict()

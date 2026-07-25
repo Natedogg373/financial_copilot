@@ -1,0 +1,39 @@
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load repo-root .env when running locally outside Compose
+_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(_ROOT / ".env")
+load_dotenv()
+
+
+class Config:
+    SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
+    SQLALCHEMY_DATABASE_URI = os.getenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://copilot:copilot@localhost:5432/financial_copilot",
+    )
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+
+    TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY", "")
+    DEFAULT_USER_ID = int(os.getenv("DEFAULT_USER_ID", "1"))
+    DEFAULT_USER_EMAIL = os.getenv("DEFAULT_USER_EMAIL", "me@localhost")
+    FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+
+    PLAID_CLIENT_ID = os.getenv("PLAID_CLIENT_ID", "")
+    PLAID_SECRET = os.getenv("PLAID_SECRET", "")
+    PLAID_ENV = os.getenv("PLAID_ENV", "sandbox")
+    PLAID_PRODUCTS = [
+        p.strip()
+        for p in os.getenv("PLAID_PRODUCTS", "transactions,investments").split(",")
+        if p.strip()
+    ]
+    PLAID_COUNTRY_CODES = [
+        c.strip()
+        for c in os.getenv("PLAID_COUNTRY_CODES", "US").split(",")
+        if c.strip()
+    ]
+    PLAID_REDIRECT_URI = os.getenv("PLAID_REDIRECT_URI") or None

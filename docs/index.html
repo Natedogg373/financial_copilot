@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Financial Copilot Docs</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="nav">
+      <a class="brand" href="index.html">Financial Copilot</a>
+      <nav>
+        <a href="index.html" class="active">Overview</a>
+        <a href="setup.html">Setup</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data-model.html">Data model</a>
+        <a href="api.html">API reference</a>
+        <a href="sandbox-to-prod.html">Sandbox → prod</a>
+      </nav>
+    </aside>
+    <main>
+      <p class="eyebrow">Documentation</p>
+      <h1>Personal financial data backbone</h1>
+      <p class="lede">
+        Connect institutions with Plaid, store structured data per account vehicle,
+        and refresh datamarts for faster analysis — starting in sandbox, ready for production keys.
+      </p>
+
+      <section>
+        <h2>What this project is</h2>
+        <p>
+          Financial Copilot is a local-first personal project. Phase 1 is the ingestion backbone:
+          Plaid Link, encrypted access-token storage, raw payload archive, normalized core tables,
+          and analysis marts. The React UI lets you link sandbox (then real) institutions and inspect sync status.
+        </p>
+      </section>
+
+      <section>
+        <h2>Stack</h2>
+        <ul>
+          <li><strong>Backend:</strong> Flask + SQLAlchemy + Alembic</li>
+          <li><strong>Database:</strong> PostgreSQL with schemas <code>raw</code>, <code>core</code>, <code>mart</code></li>
+          <li><strong>Frontend:</strong> React (Vite) + Plaid Link</li>
+          <li><strong>Integrations:</strong> Plaid (sandbox → development/production via env)</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Quick start</h2>
+        <ol>
+          <li>Copy <code>.env.example</code> → <code>.env</code> and add Plaid sandbox keys.</li>
+          <li>Generate <code>TOKEN_ENCRYPTION_KEY</code> (see <a href="setup.html">Setup</a>).</li>
+          <li><code>docker compose up --build</code> for Postgres + API.</li>
+          <li><code>cd frontend && npm install && npm run dev</code></li>
+          <li>Open the UI, click <em>Connect institution</em>, use Plaid sandbox credentials.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2>Data flow</h2>
+        <pre class="flow">Plaid Link → exchange public_token
+    → store encrypted access_token (core.plaid_items)
+    → sync accounts / transactions / holdings
+    → archive JSON (raw.payloads)
+    → upsert normalized rows (core.*)
+    → refresh marts (mart.*)
+    → UI / API reads</pre>
+      </section>
+
+      <section>
+        <h2>Docs map</h2>
+        <ul>
+          <li><a href="setup.html">Setup</a> — env, Docker, local run</li>
+          <li><a href="architecture.html">Architecture</a> — components and sync lifecycle</li>
+          <li><a href="data-model.html">Data model</a> — schemas and key tables</li>
+          <li><a href="api.html">API reference</a> — HTTP endpoints</li>
+          <li><a href="sandbox-to-prod.html">Sandbox → prod</a> — flipping Plaid environments</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

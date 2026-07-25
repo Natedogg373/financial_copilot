@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Setup · Financial Copilot</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="nav">
+      <a class="brand" href="index.html">Financial Copilot</a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="setup.html" class="active">Setup</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="data-model.html">Data model</a>
+        <a href="api.html">API reference</a>
+        <a href="sandbox-to-prod.html">Sandbox → prod</a>
+      </nav>
+    </aside>
+    <main>
+      <p class="eyebrow">Setup</p>
+      <h1>Local environment</h1>
+      <p class="lede">Get Postgres, the Flask API, and the React UI running with Plaid sandbox credentials.</p>
+
+      <section>
+        <h2>1. Environment file</h2>
+        <pre>cp .env.example .env</pre>
+        <p>Fill in at least:</p>
+        <ul>
+          <li><code>PLAID_CLIENT_ID</code> / <code>PLAID_SECRET</code> from the Plaid Dashboard (Sandbox)</li>
+          <li><code>PLAID_ENV=sandbox</code></li>
+          <li><code>TOKEN_ENCRYPTION_KEY</code> — generate with:</li>
+        </ul>
+        <pre>python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"</pre>
+        <p>If <code>TOKEN_ENCRYPTION_KEY</code> is empty, the app derives a key from <code>SECRET_KEY</code> (fine for local sandbox only).</p>
+      </section>
+
+      <section>
+        <h2>2. Start database + API</h2>
+        <pre>docker compose up --build</pre>
+        <p>
+          Postgres listens on <code>localhost:5432</code>. The API runs on
+          <code>http://localhost:5001</code> and applies Alembic migrations on boot.
+          Health check: <code>GET /api/health</code>.
+        </p>
+        <p>Docs are also served by the API at <code>http://localhost:5001/docs/</code>.</p>
+        <p>
+          Without Docker, use local Postgres and <code>./scripts/dev-api.sh</code>
+          (see the repo README).
+        </p>
+      </section>
+
+      <section>
+        <h2>3. Frontend</h2>
+        <pre>cd frontend
+npm install
+npm run dev</pre>
+        <p>Open <code>http://localhost:5173</code>. Vite proxies <code>/api</code> to the Flask API.</p>
+      </section>
+
+      <section>
+        <h2>4. Backend without Docker (optional)</h2>
+        <pre>cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+# ensure DATABASE_URL points at a running Postgres
+alembic upgrade head
+flask --app wsgi:app run --port 5001</pre>
+      </section>
+
+      <section>
+        <h2>Sandbox Link test</h2>
+        <p>
+          In the UI, click <strong>Connect institution</strong>. Use Plaid’s sandbox credentials
+          (e.g. user <code>user_good</code> / password <code>pass_good</code>). After Link succeeds,
+          the API exchanges the public token, stores the encrypted access token, and runs an initial sync.
+        </p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
