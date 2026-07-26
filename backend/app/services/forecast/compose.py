@@ -7,13 +7,84 @@ from decimal import Decimal
 from typing import Any
 
 from app.extensions import db
-from app.models import CategoryAssumption, PlanInsertion
+from app.models import CategoryAssumption, PlanInsertion, RetirementAssumption
 from app.services.forecast.baseline import project_month_amount, trailing_stats
 from app.services.forecast.series import _add_months, _month_start, build_monthly_flows
+
+# Recommended long-run equity return (S&P-style default for retirement growth)
+DEFAULT_RETIREMENT_GROWTH_ANNUAL = 0.09
+DEFAULT_BROKERAGE_GROWTH_ANNUAL = 0.09
 
 
 def _ym(d: date) -> str:
     return d.strftime("%Y-%m")
+
+
+def _monthly_rate(annual: float) -> float:
+    return (1.0 + float(annual)) ** (1.0 / 12.0) - 1.0
+
+
+def get_retirement_plan(user_id: int) -> dict[str, Any]:
+    row = RetirementAssumption.query.filter_by(user_id=user_id).first()
+    growth_rec = DEFAULT_RETIREMENT_GROWTH_ANNUAL
+    contrib_rec = 0.0
+    cadence = (row.contribution_cadence if row else "monthly") or "monthly"
+    if cadence not in {"monthly", "annual"}:
+        cadence = "monthly"
+
+    contrib = (
+        float(row.contribution_amount)
+        if row and row.contribution_amount is not None
+        else contrib_rec
+    )
+    growth = (
+        float(row.growth_annual_override)
+        if row and row.growth_annual_override is not None
+        else growth_rec
+    )
+    fund_from_liquid = row.fund_from_liquid if row else True
+
+    monthly_contrib = contrib / 12.0 if cadence == "annual" else contrib
+
+    return {
+        "contribution_amount": contrib,
+        "contribution_amount_recommended": contrib_rec,
+        "contribution_cadence": cadence,
+        "growth_annual": growth,
+        "growth_annual_recommended": growth_rec,
+        "fund_from_liquid": bool(fund_from_liquid),
+        "monthly_contribution": monthly_contrib,
+        "has_overrides": bool(
+            row
+            and (
+                row.contribution_amount is not None
+                or row.growth_annual_override is not None
+            )
+        ),
+    }
+
+
+def upsert_retirement_plan(user_id: int, payload: dict) -> RetirementAssumption:
+    row = RetirementAssumption.query.filter_by(user_id=user_id).first()
+    if not row:
+        row = RetirementAssumption(user_id=user_id)
+        db.session.add(row)
+
+    if "contribution_amount" in payload:
+        val = payload["contribution_amount"]
+        row.contribution_amount = Decimal(str(val)) if val is not None else None
+    if "contribution_cadence" in payload and payload["contribution_cadence"]:
+        cadence = str(payload["contribution_cadence"]).lower()
+        if cadence in {"monthly", "annual"}:
+            row.contribution_cadence = cadence
+    if "growth_annual_override" in payload:
+        val = payload["growth_annual_override"]
+        row.growth_annual_override = Decimal(str(val)) if val is not None else None
+    if "fund_from_liquid" in payload:
+        row.fund_from_liquid = bool(payload["fund_from_liquid"])
+
+    db.session.commit()
+    return row
 
 
 def build_assumptions_view(user_id: int) -> list[dict[str, Any]]:
@@ -143,6 +214,11 @@ def compose_forecast(
     start_retirement = float(flows["starting_retirement"])
     brokerage = float(flows.get("starting_brokerage_liquid") or 0)
     cash_liquid = max(0.0, start_liquid - brokerage)
+    retirement_plan = get_retirement_plan(user_id)
+    retirement_growth_m = _monthly_rate(retirement_plan["growth_annual"])
+    brokerage_growth_m = _monthly_rate(DEFAULT_BROKERAGE_GROWTH_ANNUAL)
+    monthly_retirement_contrib = float(retirement_plan["monthly_contribution"])
+    fund_from_liquid = bool(retirement_plan["fund_from_liquid"])
 
     actual_points = []
     if mode in {"liquid", "retirement"}:
@@ -220,9 +296,15 @@ def compose_forecast(
 
         # Cash absorbs income − spend. Brokerage transfers are not spend (net 0 in liquid).
         cash_liquid = cash_liquid + month_income - month_spend
-        # Mild market growth on brokerage + retirement (~6% annual)
-        brokerage = brokerage * (1.0 + 0.005)
-        retirement = retirement * (1.0 + 0.005)
+
+        # Ongoing retirement contributions (401k etc.)
+        if monthly_retirement_contrib > 0:
+            if fund_from_liquid:
+                cash_liquid -= monthly_retirement_contrib
+            retirement += monthly_retirement_contrib
+
+        brokerage = brokerage * (1.0 + brokerage_growth_m)
+        retirement = retirement * (1.0 + retirement_growth_m)
         liquid = cash_liquid + brokerage
 
         if mode == "spend":
@@ -260,6 +342,7 @@ def compose_forecast(
         "split_start": flows.get("split_start"),
         "credit_card_history_start": flows.get("credit_card_history_start"),
         "method": flows.get("method"),
+        "retirement_plan": retirement_plan,
         "as_of": flows["as_of"],
     }
 

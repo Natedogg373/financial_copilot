@@ -42,6 +42,9 @@ export const api = {
   forecastAssumptions: () => request('/api/forecast/assumptions'),
   updateAssumption: (body) =>
     request('/api/forecast/assumptions', { method: 'PUT', body: JSON.stringify(body) }),
+  forecastRetirement: () => request('/api/forecast/retirement'),
+  updateRetirement: (body) =>
+    request('/api/forecast/retirement', { method: 'PUT', body: JSON.stringify(body) }),
   listInsertions: () => request('/api/forecast/insertions'),
   createInsertion: (body) =>
     request('/api/forecast/insertions', { method: 'POST', body: JSON.stringify(body) }),

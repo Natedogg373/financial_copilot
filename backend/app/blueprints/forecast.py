@@ -9,7 +9,9 @@ from app.services.forecast.compose import (
     compose_forecast,
     create_insertion,
     delete_insertion,
+    get_retirement_plan,
     upsert_assumption,
+    upsert_retirement_plan,
 )
 
 bp = Blueprint("forecast", __name__)
@@ -72,6 +74,18 @@ def update_assumption():
             "seasonality_override": row.seasonality_override,
         }
     )
+
+
+@bp.get("/retirement")
+def retirement_plan():
+    return jsonify({"retirement": get_retirement_plan(current_user_id())})
+
+
+@bp.put("/retirement")
+def update_retirement_plan():
+    body = request.get_json(silent=True) or {}
+    upsert_retirement_plan(current_user_id(), body)
+    return jsonify({"ok": True, "retirement": get_retirement_plan(current_user_id())})
 
 
 @bp.get("/insertions")

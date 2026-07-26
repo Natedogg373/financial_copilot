@@ -14,7 +14,7 @@ from app.models.mart import (
     NetWorthSnapshot,
     CashflowMonthly,
 )
-from app.models.forecast import CategoryAssumption, PlanInsertion
+from app.models.forecast import CategoryAssumption, PlanInsertion, RetirementAssumption
 
 __all__ = [
     "RawPayload",
@@ -32,4 +32,5 @@ __all__ = [
     "CashflowMonthly",
     "CategoryAssumption",
     "PlanInsertion",
+    "RetirementAssumption",
 ]

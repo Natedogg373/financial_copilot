@@ -174,24 +174,29 @@ export default function FuturePage() {
   const [horizonYears, setHorizonYears] = useState(5)
   const [chart, setChart] = useState(null)
   const [assumptions, setAssumptions] = useState([])
+  const [retirementPlan, setRetirementPlan] = useState(null)
+  const [retirementOpen, setRetirementOpen] = useState(true)
   const [insertions, setInsertions] = useState([])
   const [expanded, setExpanded] = useState(() => new Set())
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [savingKey, setSavingKey] = useState(null)
+  const [savingRetirement, setSavingRetirement] = useState(false)
 
   const refresh = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [chartRes, assumptionsRes, insertionsRes] = await Promise.all([
+      const [chartRes, assumptionsRes, retirementRes, insertionsRes] = await Promise.all([
         api.forecastChart({ mode, horizonYears }),
         api.forecastAssumptions(),
+        api.forecastRetirement(),
         api.listInsertions(),
       ])
       setChart(chartRes)
       setAssumptions(assumptionsRes.assumptions || [])
+      setRetirementPlan(retirementRes.retirement || null)
       setInsertions(insertionsRes.insertions || [])
     } catch (err) {
       setError(err.message)
@@ -271,6 +276,19 @@ export default function FuturePage() {
       setError(err.message)
     } finally {
       setSavingKey(null)
+    }
+  }
+
+  const saveRetirement = async (patch) => {
+    setSavingRetirement(true)
+    try {
+      const res = await api.updateRetirement(patch)
+      setRetirementPlan(res.retirement || null)
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingRetirement(false)
     }
   }
 
@@ -361,7 +379,15 @@ export default function FuturePage() {
             <span className="meta">
               {' '}
               — history reconstructed from account activity; forecast = income − spend
-              {mode === 'liquid' ? ' (brokerage grows ~6%/yr; checking→Robinhood is net 0)' : ' (+ ~6%/yr growth)'}
+              {mode === 'liquid'
+                ? ' (brokerage grows with market assumption; checking→Robinhood is net 0)'
+                : ` (+ ${(
+                    (chart.retirement_plan?.growth_annual ?? 0.09) * 100
+                  ).toFixed(0)}%/yr growth${
+                    chart.retirement_plan?.monthly_contribution
+                      ? `, $${Math.round(chart.retirement_plan.monthly_contribution)}/mo contrib`
+                      : ''
+                  })`}
             </span>
           </p>
         )}
@@ -418,6 +444,96 @@ export default function FuturePage() {
             </ResponsiveContainer>
           )}
         </div>
+      </section>
+
+      <section className="section">
+        <button
+          type="button"
+          className="disclosure-head"
+          onClick={() => setRetirementOpen((o) => !o)}
+          aria-expanded={retirementOpen}
+        >
+          <div>
+            <h2>Retirement plan</h2>
+            <p>
+              Contribution and growth for forward projections
+              {retirementPlan
+                ? ` · ${formatMoney(retirementPlan.contribution_amount)}/${
+                    retirementPlan.contribution_cadence === 'annual' ? 'yr' : 'mo'
+                  }, ${(retirementPlan.growth_annual * 100).toFixed(0)}% growth`
+                : ''}
+            </p>
+          </div>
+          <span className="disclosure-chevron">{retirementOpen ? '▾' : '▸'}</span>
+        </button>
+        {retirementOpen && retirementPlan && (
+          <div className="retirement-plan-grid">
+            <label className="field">
+              <span>Contribution</span>
+              <input
+                type="number"
+                step="50"
+                min="0"
+                defaultValue={Math.round(retirementPlan.contribution_amount)}
+                key={`ret-contrib-${retirementPlan.contribution_amount}`}
+                disabled={savingRetirement}
+                onBlur={(e) => {
+                  const v = e.target.value === '' ? 0 : Number(e.target.value)
+                  if (v !== Number(retirementPlan.contribution_amount)) {
+                    saveRetirement({ contribution_amount: v })
+                  }
+                }}
+              />
+            </label>
+            <label className="field">
+              <span>Cadence</span>
+              <select
+                value={retirementPlan.contribution_cadence}
+                disabled={savingRetirement}
+                onChange={(e) => saveRetirement({ contribution_cadence: e.target.value })}
+              >
+                <option value="monthly">Monthly</option>
+                <option value="annual">Annual</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Growth / yr</span>
+              <div className="trend-cell">
+                <input
+                  type="number"
+                  step="0.1"
+                  defaultValue={(retirementPlan.growth_annual * 100).toFixed(1)}
+                  key={`ret-growth-${retirementPlan.growth_annual}`}
+                  disabled={savingRetirement}
+                  onBlur={(e) => {
+                    const pct = Number(e.target.value)
+                    const asFrac = pct / 100
+                    if (asFrac !== Number(retirementPlan.growth_annual)) {
+                      saveRetirement({ growth_annual_override: asFrac })
+                    }
+                  }}
+                />
+                <span className="rec">
+                  rec {(retirementPlan.growth_annual_recommended * 100).toFixed(0)}% (S&amp;P-style)
+                </span>
+              </div>
+            </label>
+            <label className="field checkbox-field">
+              <span>Fund from liquid</span>
+              <input
+                type="checkbox"
+                checked={!!retirementPlan.fund_from_liquid}
+                disabled={savingRetirement}
+                onChange={(e) => saveRetirement({ fund_from_liquid: e.target.checked })}
+              />
+            </label>
+            <p className="meta retirement-hint">
+              ≈ {formatMoney(retirementPlan.monthly_contribution)}/mo into retirement
+              {retirementPlan.fund_from_liquid ? ' (reduces liquid)' : ' (employer-style, liquid unchanged)'}
+              . Dated contribution changes can come later via future insertions.
+            </p>
+          </div>
+        )}
       </section>
 
       <section className="section">
@@ -536,12 +652,20 @@ export default function FuturePage() {
       </section>
 
       <section className="section">
-        <div className="section-head">
-          <h2>Your insertions</h2>
-          <p>Explicit future changes layered on the baseline.</p>
+        <div className="section-head row-between">
+          <div>
+            <h2>Your insertions</h2>
+            <p>Explicit future changes layered on the baseline.</p>
+          </div>
+          <button type="button" className="btn primary" onClick={() => setModalOpen(true)}>
+            Add insertion
+          </button>
         </div>
         {insertions.length === 0 ? (
-          <p className="empty">None yet — add a promotion, rent change, loan, etc.</p>
+          <p className="empty">
+            None yet — use <button type="button" className="linkish" onClick={() => setModalOpen(true)}>Add insertion</button> for a
+            promotion, rent change, loan, etc.
+          </p>
         ) : (
           <ul className="list">
             {insertions.map((ins) => (

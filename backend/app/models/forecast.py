@@ -73,3 +73,31 @@ class PlanInsertion(db.Model):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class RetirementAssumption(db.Model):
+    """Forward retirement plan: contribution cadence + expected growth rate."""
+
+    __tablename__ = "retirement_assumptions"
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_forecast_retirement_assumption_user"),
+        {"schema": "forecast"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("core.users.id"), nullable=False, index=True
+    )
+    # Null contribution → use recommended (0 until we can infer)
+    contribution_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    contribution_cadence: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="monthly"
+    )  # monthly | annual
+    growth_annual_override: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
+    fund_from_liquid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
