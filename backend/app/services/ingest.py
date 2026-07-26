@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from enum import Enum
 from typing import Any
 
 from app.crypto import decrypt_token
@@ -27,13 +28,32 @@ def _dec(value: Any) -> Decimal | None:
     return Decimal(str(value))
 
 
+def _json_safe(value: Any) -> Any:
+    """Convert Plaid SDK objects (date, Decimal, Enum, etc.) into JSON-safe values."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe(v) for v in value]
+    if hasattr(value, "to_dict"):
+        return _json_safe(value.to_dict())
+    return str(value)
+
+
 def _store_raw(user_id: int, plaid_item_id: str, source: str, payload: dict) -> None:
     db.session.add(
         RawPayload(
             user_id=user_id,
             plaid_item_id=plaid_item_id,
             source=source,
-            payload=payload,
+            payload=_json_safe(payload),
         )
     )
 
@@ -49,20 +69,20 @@ def _upsert_accounts(item: PlaidItem, accounts_payload: dict) -> dict[str, Accou
                 user_id=item.user_id,
                 item_id=item.id,
                 plaid_account_id=plaid_id,
-                type=acct.get("type") or "other",
+                type=str(acct.get("type") or "other"),
             )
             db.session.add(row)
 
         row.name = acct.get("name")
         row.official_name = acct.get("official_name")
         row.mask = acct.get("mask")
-        row.type = acct.get("type") or row.type
-        row.subtype = acct.get("subtype")
+        row.type = str(acct.get("type") or row.type)
+        row.subtype = str(acct.get("subtype")) if acct.get("subtype") is not None else None
         row.currency = balances.get("iso_currency_code") or row.currency or "USD"
         row.current_balance = _dec(balances.get("current"))
         row.available_balance = _dec(balances.get("available"))
         row.credit_limit = _dec(balances.get("limit"))
-        row.raw_balances = balances
+        row.raw_balances = _json_safe(balances)
         row.is_active = True
         by_plaid[plaid_id] = row
 
@@ -92,11 +112,17 @@ def _upsert_transaction(user_id: int, account: Account, txn: dict) -> None:
     row.name = txn.get("name")
     row.merchant_name = txn.get("merchant_name")
     row.pending = bool(txn.get("pending"))
-    row.category = txn.get("category")
-    row.personal_finance_category = txn.get("personal_finance_category")
-    row.payment_channel = txn.get("payment_channel")
-    row.transaction_type = txn.get("transaction_type") or txn.get("transaction_code")
-    row.raw = txn
+    row.category = _json_safe(txn.get("category"))
+    row.personal_finance_category = _json_safe(txn.get("personal_finance_category"))
+    row.payment_channel = (
+        str(txn.get("payment_channel")) if txn.get("payment_channel") is not None else None
+    )
+    row.transaction_type = (
+        str(txn.get("transaction_type") or txn.get("transaction_code"))
+        if (txn.get("transaction_type") or txn.get("transaction_code")) is not None
+        else None
+    )
+    row.raw = _json_safe(txn)
 
 
 def _remove_transaction(plaid_txn_id: str) -> None:
@@ -180,7 +206,7 @@ def _sync_holdings(item: PlaidItem, access_token: str, accounts_by_plaid: dict[s
         row.type = sec.get("type")
         row.close_price = _dec(sec.get("close_price"))
         row.iso_currency_code = sec.get("iso_currency_code")
-        row.raw = sec
+        row.raw = _json_safe(sec)
         securities_by_plaid[sid] = row
 
     db.session.flush()
@@ -208,7 +234,7 @@ def _sync_holdings(item: PlaidItem, access_token: str, accounts_by_plaid: dict[s
         row.iso_currency_code = holding.get("iso_currency_code")
         as_of = holding.get("institution_price_as_of")
         row.as_of = date.fromisoformat(str(as_of)) if as_of else None
-        row.raw = holding
+        row.raw = _json_safe(holding)
         count += 1
 
     return count

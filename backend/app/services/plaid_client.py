@@ -12,6 +12,7 @@ from plaid.model.link_token_create_request import LinkTokenCreateRequest
 from plaid.model.link_token_create_request_user import LinkTokenCreateRequestUser
 from plaid.model.products import Products
 from plaid.model.accounts_get_request import AccountsGetRequest
+from plaid.model.item_remove_request import ItemRemoveRequest
 from plaid.model.transactions_sync_request import TransactionsSyncRequest
 
 
@@ -45,6 +46,16 @@ def _products() -> list[Products]:
     return out or [Products("transactions")]
 
 
+def _optional_products() -> list[Products]:
+    out = []
+    for name in current_app.config.get("PLAID_OPTIONAL_PRODUCTS") or []:
+        try:
+            out.append(Products(name))
+        except ValueError:
+            continue
+    return out
+
+
 def _countries() -> list[CountryCode]:
     out = []
     for code in current_app.config["PLAID_COUNTRY_CODES"]:
@@ -57,16 +68,21 @@ def _countries() -> list[CountryCode]:
 
 def create_link_token(client_user_id: str) -> str:
     client = get_plaid_client()
-    req = LinkTokenCreateRequest(
-        products=_products(),
-        client_name="Financial Copilot",
-        country_codes=_countries(),
-        language="en",
-        user=LinkTokenCreateRequestUser(client_user_id=client_user_id),
-    )
+    kwargs = {
+        "products": _products(),
+        "client_name": "Financial Copilot",
+        "country_codes": _countries(),
+        "language": "en",
+        "user": LinkTokenCreateRequestUser(client_user_id=client_user_id),
+    }
+    optional = _optional_products()
+    if optional:
+        # Don't block institutions that lack investments (etc.)
+        kwargs["required_if_supported_products"] = optional
     redirect = current_app.config.get("PLAID_REDIRECT_URI")
     if redirect:
-        req.redirect_uri = redirect
+        kwargs["redirect_uri"] = redirect
+    req = LinkTokenCreateRequest(**kwargs)
     resp = client.link_token_create(req)
     return resp["link_token"]
 
@@ -101,4 +117,11 @@ def get_investment_holdings(access_token: str) -> dict:
     resp = client.investments_holdings_get(
         InvestmentsHoldingsGetRequest(access_token=access_token)
     )
+    return resp.to_dict()
+
+
+def remove_item(access_token: str) -> dict:
+    """Invalidate the Item at Plaid so it no longer counts against connection limits."""
+    client = get_plaid_client()
+    resp = client.item_remove(ItemRemoveRequest(access_token=access_token))
     return resp.to_dict()

@@ -60,6 +60,15 @@ function ConnectButton({ onSuccess, onError }) {
   )
 }
 
+function toggleId(set, id) {
+  set((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+}
+
 export default function App() {
   const [items, setItems] = useState([])
   const [accounts, setAccounts] = useState([])
@@ -68,6 +77,22 @@ export default function App() {
   const [error, setError] = useState(null)
   const [status, setStatus] = useState(null)
   const [syncing, setSyncing] = useState(false)
+  const [busyItemId, setBusyItemId] = useState(null)
+  const [openItems, setOpenItems] = useState(() => new Set())
+  const [openAccounts, setOpenAccounts] = useState(() => new Set())
+  const [openTxnPanels, setOpenTxnPanels] = useState(() => new Set())
+
+  const accountsByItem = new Map()
+  for (const acct of accounts) {
+    if (!accountsByItem.has(acct.item_id)) accountsByItem.set(acct.item_id, [])
+    accountsByItem.get(acct.item_id).push(acct)
+  }
+
+  const txnsByAccount = new Map()
+  for (const txn of transactions) {
+    if (!txnsByAccount.has(txn.account_id)) txnsByAccount.set(txn.account_id, [])
+    txnsByAccount.get(txn.account_id).push(txn)
+  }
 
   const refresh = useCallback(async () => {
     setError(null)
@@ -75,7 +100,7 @@ export default function App() {
       const [itemsRes, accountsRes, txnRes, nwRes] = await Promise.all([
         api.listItems(),
         api.listAccounts(),
-        api.listTransactions(20),
+        api.listTransactions(200),
         api.netWorth(),
       ])
       setItems(itemsRes.items || [])
@@ -108,6 +133,7 @@ export default function App() {
 
   const handleSyncOne = async (itemId) => {
     setSyncing(true)
+    setBusyItemId(itemId)
     setError(null)
     try {
       await api.syncItem(itemId)
@@ -116,6 +142,42 @@ export default function App() {
       setError(err.message)
     } finally {
       setSyncing(false)
+      setBusyItemId(null)
+    }
+  }
+
+  const handleDisconnect = async (item) => {
+    const name = item.institution_name || 'this institution'
+    const ok = window.confirm(
+      `Disconnect ${name}?\n\nThis removes the connection at Plaid (frees a slot) and deletes its accounts, transactions, and balances from the app.`,
+    )
+    if (!ok) return
+
+    setBusyItemId(item.id)
+    setError(null)
+    try {
+      const result = await api.disconnectItem(item.id)
+      setItems((prev) => prev.filter((i) => i.id !== item.id))
+      setAccounts((prev) => prev.filter((a) => a.item_id !== item.id))
+      setTransactions([])
+      setNetWorth(null)
+      setOpenItems((prev) => {
+        const next = new Set(prev)
+        next.delete(item.id)
+        return next
+      })
+      if (result.plaid_error) {
+        setError(
+          `Removed from the app, but Plaid reported: ${result.plaid_error}. Check the dashboard if the connection still counts.`,
+        )
+      } else {
+        setStatus(`Disconnected ${name}`)
+      }
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusyItemId(null)
     }
   }
 
@@ -133,9 +195,6 @@ export default function App() {
           <button type="button" className="btn ghost" onClick={handleSyncAll} disabled={syncing || !items.length}>
             {syncing ? 'Syncing…' : 'Sync all'}
           </button>
-          <a className="btn ghost" href="http://localhost:5001/docs/" target="_blank" rel="noreferrer">
-            Docs
-          </a>
         </div>
         {status && <p className="status ok">{status}</p>}
         {error && <p className="status err">{error}</p>}
@@ -144,7 +203,7 @@ export default function App() {
       <section className="section">
         <div className="section-head">
           <h2>Net worth</h2>
-          <p>From the mart layer after the latest sync.</p>
+          <p>Assets split into liquid vs retirement; from the mart layer after sync.</p>
         </div>
         <div className="networth">
           <div>
@@ -152,8 +211,12 @@ export default function App() {
             <strong>{formatMoney(netWorth?.net_worth)}</strong>
           </div>
           <div>
-            <span className="label">Assets</span>
-            <strong>{formatMoney(netWorth?.assets)}</strong>
+            <span className="label">Liquid</span>
+            <strong>{formatMoney(netWorth?.liquid_assets)}</strong>
+          </div>
+          <div>
+            <span className="label">Retirement</span>
+            <strong>{formatMoney(netWorth?.retirement_assets)}</strong>
           </div>
           <div>
             <span className="label">Liabilities</span>
@@ -165,84 +228,169 @@ export default function App() {
       <section className="section">
         <div className="section-head">
           <h2>Institutions</h2>
-          <p>Linked Plaid Items and last sync status.</p>
+          <p>Expand an institution for its accounts and recent transactions.</p>
         </div>
         {items.length === 0 ? (
-          <p className="empty">No institutions yet — connect one in sandbox to start.</p>
+          <p className="empty">No institutions yet — connect one to start.</p>
         ) : (
-          <ul className="list">
-            {items.map((item) => (
-              <li key={item.id}>
-                <div>
-                  <strong>{item.institution_name || 'Institution'}</strong>
-                  <span className="meta">
-                    {item.status}
-                    {item.last_synced_at
-                      ? ` · synced ${new Date(item.last_synced_at).toLocaleString()}`
-                      : ' · never synced'}
-                  </span>
-                  {item.error && <span className="meta err">{item.error}</span>}
-                </div>
-                <button
-                  type="button"
-                  className="btn small"
-                  disabled={syncing}
-                  onClick={() => handleSyncOne(item.id)}
-                >
-                  Sync
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <ul className="institution-list">
+            {items.map((item) => {
+              const itemAccounts = accountsByItem.get(item.id) || []
+              const itemOpen = openItems.has(item.id)
+              const itemTxnIds = itemAccounts.map((a) => a.id)
+              const itemTxns = transactions.filter((t) => itemTxnIds.includes(t.account_id)).slice(0, 25)
+              const txnsOpen = openTxnPanels.has(item.id)
 
-      <section className="section">
-        <div className="section-head">
-          <h2>Accounts</h2>
-          <p>Normalized vehicles in core.accounts.</p>
-        </div>
-        {accounts.length === 0 ? (
-          <p className="empty">Accounts appear after a successful Link + sync.</p>
-        ) : (
-          <ul className="list">
-            {accounts.map((a) => (
-              <li key={a.id}>
-                <div>
-                  <strong>
-                    {a.name}
-                    {a.mask ? ` ····${a.mask}` : ''}
-                  </strong>
-                  <span className="meta">
-                    {a.institution_name || '—'} · {a.type}
-                    {a.subtype ? ` / ${a.subtype}` : ''}
-                  </span>
-                </div>
-                <strong className="balance">{formatMoney(a.current_balance, a.currency)}</strong>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              return (
+                <li key={item.id} className="institution">
+                  <div className="institution-row">
+                    <button
+                      type="button"
+                      className="disclosure"
+                      aria-expanded={itemOpen}
+                      onClick={() => toggleId(setOpenItems, item.id)}
+                    >
+                      <span className={`chevron ${itemOpen ? 'open' : ''}`} aria-hidden>
+                        ▸
+                      </span>
+                      <span className="disclosure-copy">
+                        <strong>{item.institution_name || 'Institution'}</strong>
+                        <span className="meta">
+                          {itemAccounts.length} account{itemAccounts.length === 1 ? '' : 's'}
+                          {' · '}
+                          {item.status}
+                          {item.last_synced_at
+                            ? ` · synced ${new Date(item.last_synced_at).toLocaleString()}`
+                            : ' · never synced'}
+                        </span>
+                        {item.error && <span className="meta err">{item.error}</span>}
+                      </span>
+                    </button>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="btn small"
+                        disabled={syncing || busyItemId === item.id}
+                        onClick={() => handleSyncOne(item.id)}
+                      >
+                        Sync
+                      </button>
+                      <button
+                        type="button"
+                        className="btn small danger"
+                        disabled={busyItemId === item.id}
+                        onClick={() => handleDisconnect(item)}
+                      >
+                        Disconnect
+                      </button>
+                    </div>
+                  </div>
 
-      <section className="section">
-        <div className="section-head">
-          <h2>Recent transactions</h2>
-          <p>Latest rows from core.transactions.</p>
-        </div>
-        {transactions.length === 0 ? (
-          <p className="empty">No transactions ingested yet.</p>
-        ) : (
-          <ul className="list dense">
-            {transactions.map((t) => (
-              <li key={t.id}>
-                <div>
-                  <strong>{t.merchant_name || t.name || 'Transaction'}</strong>
-                  <span className="meta">{t.date}</span>
-                </div>
-                <strong className="balance">{formatMoney(t.amount, t.currency || 'USD')}</strong>
-              </li>
-            ))}
+                  {itemOpen && (
+                    <div className="institution-body">
+                      <p className="panel-label">Accounts</p>
+                      {itemAccounts.length === 0 ? (
+                        <p className="empty nested">No accounts synced yet.</p>
+                      ) : (
+                        <ul className="nested-list">
+                          {itemAccounts.map((a) => {
+                            const acctOpen = openAccounts.has(a.id)
+                            const acctTxns = (txnsByAccount.get(a.id) || []).slice(0, 10)
+                            return (
+                              <li key={a.id} className="account-block">
+                                <button
+                                  type="button"
+                                  className="disclosure account-disclosure"
+                                  aria-expanded={acctOpen}
+                                  onClick={() => toggleId(setOpenAccounts, a.id)}
+                                >
+                                  <span className={`chevron ${acctOpen ? 'open' : ''}`} aria-hidden>
+                                    ▸
+                                  </span>
+                                  <span className="disclosure-copy">
+                                    <strong>
+                                      {a.name}
+                                      {a.mask ? ` ····${a.mask}` : ''}
+                                    </strong>
+                                    <span className="meta">
+                                      {a.type}
+                                      {a.subtype ? ` / ${a.subtype}` : ''}
+                                      {acctTxns.length ? ` · ${acctTxns.length} recent txn${acctTxns.length === 1 ? '' : 's'}` : ''}
+                                    </span>
+                                  </span>
+                                  <strong className="balance">
+                                    {formatMoney(a.current_balance, a.currency)}
+                                  </strong>
+                                </button>
+                                {acctOpen && (
+                                  <div className="account-txns">
+                                    {acctTxns.length === 0 ? (
+                                      <p className="empty nested">No recent transactions for this account.</p>
+                                    ) : (
+                                      <ul className="list dense">
+                                        {acctTxns.map((t) => (
+                                          <li key={t.id}>
+                                            <div>
+                                              <strong>{t.merchant_name || t.name || 'Transaction'}</strong>
+                                              <span className="meta">{t.date}</span>
+                                            </div>
+                                            <strong className="balance">
+                                              {formatMoney(t.amount, t.currency || 'USD')}
+                                            </strong>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                  </div>
+                                )}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
+
+                      <button
+                        type="button"
+                        className="disclosure panel-toggle"
+                        aria-expanded={txnsOpen}
+                        onClick={() => toggleId(setOpenTxnPanels, item.id)}
+                      >
+                        <span className={`chevron ${txnsOpen ? 'open' : ''}`} aria-hidden>
+                          ▸
+                        </span>
+                        <span className="disclosure-copy">
+                          <strong>Recent transactions</strong>
+                          <span className="meta">
+                            {itemTxns.length} shown across this institution
+                          </span>
+                        </span>
+                      </button>
+                      {txnsOpen && (
+                        <div className="institution-txns">
+                          {itemTxns.length === 0 ? (
+                            <p className="empty nested">No transactions ingested yet.</p>
+                          ) : (
+                            <ul className="list dense">
+                              {itemTxns.map((t) => (
+                                <li key={t.id}>
+                                  <div>
+                                    <strong>{t.merchant_name || t.name || 'Transaction'}</strong>
+                                    <span className="meta">{t.date}</span>
+                                  </div>
+                                  <strong className="balance">
+                                    {formatMoney(t.amount, t.currency || 'USD')}
+                                  </strong>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>

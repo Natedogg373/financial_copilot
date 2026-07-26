@@ -46,7 +46,10 @@
           <code>http://localhost:5001</code> and applies Alembic migrations on boot.
           Health check: <code>GET /api/health</code>.
         </p>
-        <p>Docs are also served by the API at <code>http://localhost:5001/docs/</code>.</p>
+        <p>
+          Documentation lives as static HTML under <code>docs/</code> — open
+          <code>docs/index.html</code> in a browser. It is not served by the app.
+        </p>
         <p>
           Without Docker, use local Postgres and <code>./scripts/dev-api.sh</code>
           (see the repo README).

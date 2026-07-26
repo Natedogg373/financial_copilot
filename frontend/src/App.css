@@ -113,6 +113,135 @@ body {
   font-size: 0.85rem;
 }
 
+.btn.danger {
+  border-color: rgba(255, 143, 122, 0.45);
+  color: var(--danger);
+}
+
+.btn.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: rgba(255, 143, 122, 0.08);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.institution-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.institution {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0 0.85rem;
+}
+
+.institution-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 0.5rem 0;
+}
+
+.disclosure {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+  padding: 0.2rem 0;
+}
+
+.disclosure-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.disclosure-copy strong {
+  display: block;
+  font-weight: 560;
+}
+
+.chevron {
+  display: inline-block;
+  width: 1rem;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.chevron.open {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+.institution-body {
+  margin: 0.25rem 0 0.5rem 1.65rem;
+  padding: 0.35rem 0 0.5rem;
+  border-left: 1px solid var(--line);
+  padding-left: 1rem;
+  animation: rise 0.25s ease both;
+}
+
+.panel-label {
+  margin: 0 0 0.45rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.nested-list {
+  list-style: none;
+  margin: 0 0 0.85rem;
+  padding: 0;
+}
+
+.account-block {
+  border-bottom: 1px solid var(--line);
+}
+
+.account-block:last-child {
+  border-bottom: none;
+}
+
+.account-disclosure {
+  width: 100%;
+  padding: 0.7rem 0;
+  align-items: center;
+}
+
+.account-txns,
+.institution-txns {
+  margin: 0 0 0.75rem 1.65rem;
+}
+
+.panel-toggle {
+  width: 100%;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+  margin-top: 0.25rem;
+}
+
+.empty.nested {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 0.9rem;
+}
+
 .status {
   margin: 1rem 0 0;
   font-size: 0.9rem;
@@ -149,7 +278,7 @@ body {
 
 .networth {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
 }
 
@@ -216,6 +345,20 @@ body {
   .list li {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .institution-row {
+    flex-direction: column;
+  }
+
+  .institution-body {
+    margin-left: 0.5rem;
+    padding-left: 0.75rem;
+  }
+
+  .account-txns,
+  .institution-txns {
+    margin-left: 0.75rem;
   }
 }
 

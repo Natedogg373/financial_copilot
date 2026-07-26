@@ -1,6 +1,4 @@
-from pathlib import Path
-
-from flask import Flask, send_from_directory
+from flask import Flask
 from flask_cors import CORS
 
 from app.config import Config
@@ -30,18 +28,6 @@ def create_app(config_object: type = Config) -> Flask:
     app.register_blueprint(sync_bp, url_prefix="/api/sync")
     app.register_blueprint(accounts_bp, url_prefix="/api")
     app.register_blueprint(mart_bp, url_prefix="/api/mart")
-
-    docs_candidates = [
-        Path(__file__).resolve().parents[2] / "docs",  # repo root when running from monorepo
-        Path("/docs"),  # docker volume mount
-        Path(__file__).resolve().parents[1] / "docs",
-    ]
-    docs_dir = next((p for p in docs_candidates if p.is_dir()), docs_candidates[0])
-
-    @app.get("/docs/")
-    @app.get("/docs/<path:filename>")
-    def serve_docs(filename: str = "index.html"):
-        return send_from_directory(docs_dir, filename)
 
     @app.before_request
     def _ensure_user_once():

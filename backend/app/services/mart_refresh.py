@@ -17,6 +17,7 @@ from app.models import (
     SpendingByCategoryMonthly,
     Transaction,
 )
+from app.services.account_buckets import asset_bucket
 
 
 ASSET_TYPES = {"depository", "investment", "brokerage", "other"}
@@ -119,22 +120,28 @@ def _refresh_net_worth(session: Session, user_id: int, as_of: date) -> Decimal:
         )
     )
     accounts = session.scalars(select(Account).where(Account.user_id == user_id)).all()
-    assets = Decimal("0")
+    liquid = Decimal("0")
+    retirement = Decimal("0")
     liabilities = Decimal("0")
     for acct in accounts:
         bal = acct.current_balance or Decimal("0")
-        if acct.type in LIABILITY_TYPES:
-            # Credit balances are typically positive amounts owed
+        bucket = asset_bucket(acct)
+        if bucket == "liability":
             liabilities += abs(bal)
+        elif bucket == "retirement":
+            retirement += bal
         else:
-            assets += bal
+            liquid += bal
 
+    assets = liquid + retirement
     net = assets - liabilities
     session.add(
         NetWorthSnapshot(
             user_id=user_id,
             as_of_date=as_of,
             assets=assets,
+            liquid_assets=liquid,
+            retirement_assets=retirement,
             liabilities=liabilities,
             net_worth=net,
         )

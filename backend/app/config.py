@@ -28,7 +28,13 @@ class Config:
     PLAID_ENV = os.getenv("PLAID_ENV", "sandbox")
     PLAID_PRODUCTS = [
         p.strip()
-        for p in os.getenv("PLAID_PRODUCTS", "transactions,investments").split(",")
+        for p in os.getenv("PLAID_PRODUCTS", "transactions").split(",")
+        if p.strip()
+    ]
+    # Requested only when the institution supports them (won't block banks like CIT).
+    PLAID_OPTIONAL_PRODUCTS = [
+        p.strip()
+        for p in os.getenv("PLAID_OPTIONAL_PRODUCTS", "investments").split(",")
         if p.strip()
     ]
     PLAID_COUNTRY_CODES = [

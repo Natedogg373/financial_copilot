@@ -7,6 +7,7 @@ from app.extensions import db
 from app.models import PlaidItem
 from app.services.bootstrap import current_user_id
 from app.services import plaid_client
+from app.services.disconnect import disconnect_item
 from app.services.ingest import sync_item
 
 bp = Blueprint("plaid", __name__)
@@ -82,12 +83,15 @@ def exchange_public_token():
     try:
         sync_result = sync_item(item.id)
     except Exception as exc:
-        item.error = str(exc)
-        item.status = "sync_error"
-        db.session.commit()
+        db.session.rollback()
+        item = db.session.get(PlaidItem, item.id)
+        if item:
+            item.error = str(exc)
+            item.status = "sync_error"
+            db.session.commit()
         return jsonify(
             {
-                "item": _item_dict(item),
+                "item": _item_dict(item) if item else None,
                 "warning": "Item linked but initial sync failed",
                 "detail": str(exc),
             }
@@ -101,6 +105,24 @@ def list_items():
     user_id = current_user_id()
     items = PlaidItem.query.filter_by(user_id=user_id).order_by(PlaidItem.id.desc()).all()
     return jsonify({"items": [_item_dict(i) for i in items]})
+
+
+@bp.delete("/items/<int:item_id>")
+def disconnect(item_id: int):
+    """Remove Item at Plaid (frees a connection) and delete local data for it."""
+    err = _require_plaid_keys()
+    if err:
+        return err
+    try:
+        result = disconnect_item(item_id, current_user_id())
+    except LookupError:
+        return jsonify({"error": "Item not found"}), 404
+    except Exception as exc:
+        db.session.rollback()
+        return jsonify({"error": "Disconnect failed", "detail": str(exc)}), 502
+
+    status = 200 if result.get("plaid_removed") else 207
+    return jsonify(result), status
 
 
 def _item_dict(item: PlaidItem) -> dict:

@@ -55,6 +55,8 @@ class NetWorthSnapshot(db.Model):
     user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     as_of_date: Mapped[date] = mapped_column(Date, nullable=False)
     assets: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
+    liquid_assets: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
+    retirement_assets: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     liabilities: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     net_worth: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(

@@ -27,6 +27,8 @@ export const api = {
       body: JSON.stringify({ public_token, metadata }),
     }),
   listItems: () => request('/api/plaid/items'),
+  disconnectItem: (itemId) =>
+    request(`/api/plaid/items/${itemId}`, { method: 'DELETE' }),
   listAccounts: () => request('/api/accounts'),
   listTransactions: (limit = 25) => request(`/api/transactions?limit=${limit}`),
   netWorth: () => request('/api/mart/net-worth'),

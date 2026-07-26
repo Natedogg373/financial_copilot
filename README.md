@@ -44,8 +44,8 @@ psql -h localhost -d postgres -c "ALTER USER copilot WITH PASSWORD 'copilot';" |
 ```
 
 - API: http://localhost:5001  
-- Docs: http://localhost:5001/docs/  
 - Health: http://localhost:5001/api/health  
+- Docs: open [`docs/index.html`](docs/index.html) in a browser (standalone; not served by the app) 
 
 Migrations run on API boot (Compose) or via `alembic upgrade head` / the dev script.
 

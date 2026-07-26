@@ -25,5 +25,5 @@ else
 fi
 
 alembic upgrade head
-echo "API on http://127.0.0.1:5001  (docs at /docs/)"
+echo "API on http://127.0.0.1:5001"
 exec flask --app wsgi:app run --host=127.0.0.1 --port=5001 --reload
