@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { usePlaidLink } from 'react-plaid-link'
 import { api } from './api'
+import FuturePage from './FuturePage'
 import './App.css'
 
 function formatMoney(value, currency = 'USD') {
@@ -70,6 +71,35 @@ function toggleId(set, id) {
 }
 
 export default function App() {
+  const [tab, setTab] = useState('home')
+
+  return (
+    <div className="shell">
+      <nav className="topnav">
+        <span className="topnav-brand">Financial Copilot</span>
+        <div className="topnav-tabs">
+          <button
+            type="button"
+            className={`topnav-tab ${tab === 'home' ? 'active' : ''}`}
+            onClick={() => setTab('home')}
+          >
+            Home
+          </button>
+          <button
+            type="button"
+            className={`topnav-tab ${tab === 'future' ? 'active' : ''}`}
+            onClick={() => setTab('future')}
+          >
+            Financial future
+          </button>
+        </div>
+      </nav>
+      {tab === 'home' ? <HomePage /> : <FuturePage />}
+    </div>
+  )
+}
+
+function HomePage() {
   const [items, setItems] = useState([])
   const [accounts, setAccounts] = useState([])
   const [transactions, setTransactions] = useState([])

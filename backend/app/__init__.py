@@ -22,12 +22,14 @@ def create_app(config_object: type = Config) -> Flask:
     from app.blueprints.sync_routes import bp as sync_bp
     from app.blueprints.accounts import bp as accounts_bp
     from app.blueprints.mart import bp as mart_bp
+    from app.blueprints.forecast import bp as forecast_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(plaid_bp, url_prefix="/api/plaid")
     app.register_blueprint(sync_bp, url_prefix="/api/sync")
     app.register_blueprint(accounts_bp, url_prefix="/api")
     app.register_blueprint(mart_bp, url_prefix="/api/mart")
+    app.register_blueprint(forecast_bp, url_prefix="/api/forecast")
 
     @app.before_request
     def _ensure_user_once():

@@ -35,4 +35,15 @@ export const api = {
   spending: () => request('/api/mart/spending'),
   syncItem: (itemId) => request(`/api/sync/${itemId}`, { method: 'POST' }),
   syncAll: () => request('/api/sync/all', { method: 'POST' }),
+  forecastChart: ({ mode = 'spend', horizonYears = 5, historyMonths = 24 } = {}) =>
+    request(
+      `/api/forecast/chart?mode=${encodeURIComponent(mode)}&horizon_years=${horizonYears}&history_months=${historyMonths}`,
+    ),
+  forecastAssumptions: () => request('/api/forecast/assumptions'),
+  updateAssumption: (body) =>
+    request('/api/forecast/assumptions', { method: 'PUT', body: JSON.stringify(body) }),
+  listInsertions: () => request('/api/forecast/insertions'),
+  createInsertion: (body) =>
+    request('/api/forecast/insertions', { method: 'POST', body: JSON.stringify(body) }),
+  deleteInsertion: (id) => request(`/api/forecast/insertions/${id}`, { method: 'DELETE' }),
 }

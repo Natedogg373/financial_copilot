@@ -10,6 +10,7 @@ from plaid.model.investments_holdings_get_request import InvestmentsHoldingsGetR
 from plaid.model.item_public_token_exchange_request import ItemPublicTokenExchangeRequest
 from plaid.model.link_token_create_request import LinkTokenCreateRequest
 from plaid.model.link_token_create_request_user import LinkTokenCreateRequestUser
+from plaid.model.link_token_transactions import LinkTokenTransactions
 from plaid.model.products import Products
 from plaid.model.accounts_get_request import AccountsGetRequest
 from plaid.model.item_remove_request import ItemRemoveRequest
@@ -68,12 +69,16 @@ def _countries() -> list[CountryCode]:
 
 def create_link_token(client_user_id: str) -> str:
     client = get_plaid_client()
+    # Default Plaid history is 90 days; request up to 24 months for forecasting.
+    days_requested = int(current_app.config.get("PLAID_TRANSACTIONS_DAYS_REQUESTED") or 730)
+    days_requested = max(30, min(days_requested, 730))
     kwargs = {
         "products": _products(),
         "client_name": "Financial Copilot",
         "country_codes": _countries(),
         "language": "en",
         "user": LinkTokenCreateRequestUser(client_user_id=client_user_id),
+        "transactions": LinkTokenTransactions(days_requested=days_requested),
     }
     optional = _optional_products()
     if optional:

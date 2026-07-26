@@ -43,3 +43,5 @@ class Config:
         if c.strip()
     ]
     PLAID_REDIRECT_URI = os.getenv("PLAID_REDIRECT_URI") or None
+    # Max transaction history to request on newly Linked Items (1–730). Default 730 (~24 mo).
+    PLAID_TRANSACTIONS_DAYS_REQUESTED = int(os.getenv("PLAID_TRANSACTIONS_DAYS_REQUESTED", "730"))

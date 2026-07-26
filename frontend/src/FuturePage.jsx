@@ -1,0 +1,570 @@
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { api } from './api'
+
+function formatMoney(value) {
+  if (value == null || Number.isNaN(Number(value))) return '—'
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  }).format(Number(value))
+}
+
+function formatPct(value) {
+  if (value == null || Number.isNaN(Number(value))) return '—'
+  return `${(Number(value) * 100).toFixed(1)}%`
+}
+
+const MODES = [
+  { id: 'spend', label: 'Spend' },
+  { id: 'income', label: 'Income' },
+  { id: 'liquid', label: 'Liquid' },
+  { id: 'retirement', label: 'Retirement' },
+]
+
+const HORIZONS = [1, 3, 5, 10]
+
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function InsertionModal({ open, onClose, onSaved }) {
+  const [form, setForm] = useState({
+    name: '',
+    flow_type: 'spend',
+    amount: '',
+    amount_mode: 'monthly_delta',
+    start_date: '',
+    end_date: '',
+    notes: '',
+  })
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+
+  if (!open) return null
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      await api.createInsertion({
+        ...form,
+        amount: Number(form.amount),
+        end_date: form.end_date || null,
+        label: form.name,
+        category_key: `custom:${form.name}`.toLowerCase().replace(/\s+/g, '_'),
+      })
+      onSaved?.()
+      onClose?.()
+      setForm({
+        name: '',
+        flow_type: 'spend',
+        amount: '',
+        amount_mode: 'monthly_delta',
+        start_date: '',
+        end_date: '',
+        notes: '',
+      })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h3>Add future change</h3>
+        <p className="modal-lede">
+          Step-up income, new rent, a car loan payment — date-bounded changes on top of the baseline.
+        </p>
+        <form onSubmit={submit} className="modal-form">
+          <label>
+            Name
+            <input
+              required
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="Promotion / Higher rent / Car loan"
+            />
+          </label>
+          <label>
+            Type
+            <select
+              value={form.flow_type}
+              onChange={(e) => setForm({ ...form, flow_type: e.target.value })}
+            >
+              <option value="spend">Expense / outflow</option>
+              <option value="income">Income / inflow</option>
+              <option value="contribution">Retirement contribution</option>
+            </select>
+          </label>
+          <label>
+            Amount (monthly unless one-time)
+            <input
+              required
+              type="number"
+              step="0.01"
+              value={form.amount}
+              onChange={(e) => setForm({ ...form, amount: e.target.value })}
+            />
+          </label>
+          <label>
+            Mode
+            <select
+              value={form.amount_mode}
+              onChange={(e) => setForm({ ...form, amount_mode: e.target.value })}
+            >
+              <option value="monthly_delta">Monthly while active</option>
+              <option value="one_time">One-time in start month</option>
+            </select>
+          </label>
+          <label>
+            Start date
+            <input
+              required
+              type="date"
+              value={form.start_date}
+              onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+            />
+          </label>
+          <label>
+            End date (optional)
+            <input
+              type="date"
+              value={form.end_date}
+              onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+            />
+          </label>
+          <label>
+            Notes
+            <textarea
+              rows={2}
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+            />
+          </label>
+          {error && <p className="status err">{error}</p>}
+          <div className="modal-actions">
+            <button type="button" className="btn ghost" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn primary" disabled={saving}>
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+export default function FuturePage() {
+  const [mode, setMode] = useState('spend')
+  const [horizonYears, setHorizonYears] = useState(5)
+  const [chart, setChart] = useState(null)
+  const [assumptions, setAssumptions] = useState([])
+  const [insertions, setInsertions] = useState([])
+  const [expanded, setExpanded] = useState(() => new Set())
+  const [error, setError] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [savingKey, setSavingKey] = useState(null)
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const [chartRes, assumptionsRes, insertionsRes] = await Promise.all([
+        api.forecastChart({ mode, horizonYears }),
+        api.forecastAssumptions(),
+        api.listInsertions(),
+      ])
+      setChart(chartRes)
+      setAssumptions(assumptionsRes.assumptions || [])
+      setInsertions(insertionsRes.insertions || [])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [mode, horizonYears])
+
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+
+  const chartData = (chart?.points || []).map((p) => ({
+    year_month: p.year_month,
+    actual: p.actual,
+    forecast: p.forecast,
+  }))
+
+  const toggleSeasonality = (key) => {
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const saveTrend = async (row, value) => {
+    setSavingKey(row.category_key)
+    try {
+      const parsed = value === '' ? null : Number(value) / 100
+      await api.updateAssumption({
+        category_key: row.category_key,
+        label: row.label,
+        flow_type: row.flow_type,
+        trend_annual_override: parsed,
+      })
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingKey(null)
+    }
+  }
+
+  const saveTrailing = async (row, value) => {
+    setSavingKey(row.category_key)
+    try {
+      const parsed = value === '' ? null : Number(value)
+      await api.updateAssumption({
+        category_key: row.category_key,
+        label: row.label,
+        flow_type: row.flow_type,
+        trailing_avg_override: parsed,
+      })
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingKey(null)
+    }
+  }
+
+  const saveSeasonMonth = async (row, monthNum, value) => {
+    setSavingKey(row.category_key)
+    try {
+      const next = { ...(row.seasonality || {}) }
+      next[String(monthNum)] = Number(value)
+      await api.updateAssumption({
+        category_key: row.category_key,
+        label: row.label,
+        flow_type: row.flow_type,
+        seasonality_override: next,
+      })
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingKey(null)
+    }
+  }
+
+  const removeInsertion = async (id) => {
+    try {
+      await api.deleteInsertion(id)
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  return (
+    <div className="future-page">
+      <header className="future-hero">
+        <h1>Financial future</h1>
+        <p className="lede">
+          Trailing baseline from bank history (card payments count as spend), with category
+          mix from your card-era detail. Edit any category amount to override.
+        </p>
+        <div className="actions">
+          <button type="button" className="btn primary" onClick={() => setModalOpen(true)}>
+            Add future change
+          </button>
+          <button type="button" className="btn ghost" onClick={refresh} disabled={loading}>
+            Refresh
+          </button>
+        </div>
+        {error && <p className="status err">{error}</p>}
+      </header>
+
+      <section className="section chart-section">
+        <div className="chart-controls">
+          <div className="seg">
+            {MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`seg-btn ${mode === m.id ? 'active' : ''}`}
+                onClick={() => setMode(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <div className="seg">
+            {HORIZONS.map((y) => (
+              <button
+                key={y}
+                type="button"
+                className={`seg-btn ${horizonYears === y ? 'active' : ''}`}
+                onClick={() => setHorizonYears(y)}
+              >
+                {y}y
+              </button>
+            ))}
+          </div>
+        </div>
+        {chart && (mode === 'spend' || mode === 'income') && (
+          <p className="chart-baseline">
+            Baseline (sum of categories):{' '}
+            <strong>
+              {formatMoney(
+                mode === 'spend' ? chart.baseline_monthly_spend : chart.baseline_monthly_income,
+              )}
+              /mo
+            </strong>
+            <span className="meta">
+              {mode === 'spend' ? (
+                <>
+                  {' '}
+                  — totals since {chart.coverage_start || 'history'}; category mix from{' '}
+                  {chart.split_start || 'card detail'}
+                </>
+              ) : (
+                <> — since {chart.coverage_start || 'history'}</>
+              )}
+              ; incomplete current month excluded
+            </span>
+          </p>
+        )}
+        {chart && (mode === 'liquid' || mode === 'retirement') && (
+          <p className="chart-baseline">
+            Starting {mode}:{' '}
+            <strong>
+              {formatMoney(mode === 'liquid' ? chart.starting_liquid : chart.starting_retirement)}
+            </strong>
+            <span className="meta">
+              {' '}
+              — history reconstructed from account activity; forecast = income − spend
+              {mode === 'liquid' ? ' (brokerage grows ~6%/yr; checking→Robinhood is net 0)' : ' (+ ~6%/yr growth)'}
+            </span>
+          </p>
+        )}
+        <div className="chart-wrap">
+          {loading && !chart ? (
+            <p className="empty">Loading forecast…</p>
+          ) : (
+            <ResponsiveContainer width="100%" height={360}>
+              <LineChart data={chartData} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
+                <CartesianGrid stroke="rgba(232,240,234,0.12)" />
+                <XAxis
+                  dataKey="year_month"
+                  tick={{ fill: '#9bb0a3', fontSize: 11 }}
+                  minTickGap={28}
+                />
+                <YAxis
+                  tick={{ fill: '#9bb0a3', fontSize: 11 }}
+                  tickFormatter={(v) =>
+                    new Intl.NumberFormat('en-US', {
+                      notation: 'compact',
+                      maximumFractionDigits: 1,
+                    }).format(v)
+                  }
+                />
+                <Tooltip
+                  formatter={(value) => formatMoney(value)}
+                  contentStyle={{
+                    background: '#16241c',
+                    border: '1px solid rgba(232,240,234,0.12)',
+                    borderRadius: 8,
+                  }}
+                />
+                <Legend />
+                <Line
+                  type="monotone"
+                  dataKey="actual"
+                  name="Actual"
+                  stroke="#c6f54c"
+                  dot={false}
+                  strokeWidth={2}
+                  connectNulls={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="forecast"
+                  name="Forecast"
+                  stroke="#7ec8ff"
+                  dot={false}
+                  strokeWidth={2}
+                  strokeDasharray="6 4"
+                  connectNulls
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head row-between">
+          <div>
+            <h2>Assumptions</h2>
+            <p>
+              Spend amounts = bank total × category mix % (from card-era detail). Grey trend is
+              recommended — edit any value to override.
+            </p>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="assumptions-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Avg / mo</th>
+                <th>Mix</th>
+                <th>Trend / yr</th>
+                <th>Seasonality</th>
+              </tr>
+            </thead>
+            <tbody>
+              {assumptions.map((row) => {
+                const open = expanded.has(row.category_key)
+                return (
+                  <Fragment key={row.category_key}>
+                    <tr>
+                      <td>
+                        <strong>{row.label}</strong>
+                        <span className="meta">{row.flow_type} · {row.category_key}</span>
+                      </td>
+                      <td>
+                        <input
+                          className="cell-input"
+                          type="number"
+                          step="1"
+                          defaultValue={Math.round(row.trailing_avg)}
+                          key={`${row.category_key}-avg-${row.trailing_avg}`}
+                          disabled={savingKey === row.category_key}
+                          onBlur={(e) => {
+                            const v = e.target.value
+                            if (Number(v) !== Math.round(row.trailing_avg)) saveTrailing(row, v)
+                          }}
+                        />
+                      </td>
+                      <td className="meta">
+                        {row.split_pct != null ? `${(row.split_pct * 100).toFixed(0)}%` : '—'}
+                      </td>
+                      <td>
+                        <div className="trend-cell">
+                          <input
+                            className="cell-input"
+                            type="number"
+                            step="0.1"
+                            defaultValue={(row.trend_annual * 100).toFixed(1)}
+                            key={`${row.category_key}-trend-${row.trend_annual}`}
+                            disabled={savingKey === row.category_key}
+                            onBlur={(e) => {
+                              const v = e.target.value
+                              if (Number(v) !== Number((row.trend_annual * 100).toFixed(1))) {
+                                saveTrend(row, v)
+                              }
+                            }}
+                          />
+                          <span className="rec">
+                            rec {formatPct(row.trend_annual_recommended)}
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn small"
+                          onClick={() => toggleSeasonality(row.category_key)}
+                        >
+                          {open ? 'Hide months' : 'By month'}
+                        </button>
+                      </td>
+                    </tr>
+                    {open && (
+                      <tr className="season-row">
+                        <td colSpan={5}>
+                          <div className="season-grid">
+                            {MONTH_LABELS.map((label, idx) => {
+                              const m = String(idx + 1)
+                              const val = row.seasonality?.[m] ?? 1
+                              return (
+                                <label key={m} className="season-cell">
+                                  <span>{label}</span>
+                                  <input
+                                    type="number"
+                                    step="0.05"
+                                    defaultValue={Number(val).toFixed(2)}
+                                    key={`${row.category_key}-s-${m}-${val}`}
+                                    onBlur={(e) => {
+                                      if (Number(e.target.value) !== Number(Number(val).toFixed(2))) {
+                                        saveSeasonMonth(row, idx + 1, e.target.value)
+                                      }
+                                    }}
+                                  />
+                                </label>
+                              )
+                            })}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h2>Your insertions</h2>
+          <p>Explicit future changes layered on the baseline.</p>
+        </div>
+        {insertions.length === 0 ? (
+          <p className="empty">None yet — add a promotion, rent change, loan, etc.</p>
+        ) : (
+          <ul className="list">
+            {insertions.map((ins) => (
+              <li key={ins.id}>
+                <div>
+                  <strong>{ins.name}</strong>
+                  <span className="meta">
+                    {ins.flow_type} · {ins.amount_mode} · {formatMoney(ins.amount)}
+                    {' · '}
+                    {ins.start_date}
+                    {ins.end_date ? ` → ${ins.end_date}` : ' → ongoing'}
+                  </span>
+                </div>
+                <button type="button" className="btn small danger" onClick={() => removeInsertion(ins.id)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <InsertionModal open={modalOpen} onClose={() => setModalOpen(false)} onSaved={refresh} />
+    </div>
+  )
+}
