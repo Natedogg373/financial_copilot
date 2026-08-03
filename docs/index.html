@@ -14,8 +14,13 @@
     <aside class="nav">
       <a class="brand" href="index.html">Financial Copilot</a>
       <nav>
+        <p class="nav-group">Start here</p>
         <a href="index.html" class="active">Overview</a>
         <a href="setup.html">Setup</a>
+        <p class="nav-group">Features</p>
+        <a href="card-optimizer.html">Card optimizer</a>
+        <a href="future-forecast.html">Future / forecast</a>
+        <p class="nav-group">Under the hood</p>
         <a href="architecture.html">Architecture</a>
         <a href="data-model.html">Data model</a>
         <a href="api.html">API reference</a>
@@ -24,62 +29,128 @@
     </aside>
     <main>
       <p class="eyebrow">Documentation</p>
-      <h1>Personal financial data backbone</h1>
+      <h1>Your personal finance app, explained</h1>
       <p class="lede">
-        Connect institutions with Plaid, store structured data per account vehicle,
-        and refresh datamarts for faster analysis — starting in sandbox, ready for production keys.
+        This project pulls your bank and investment data in through Plaid, stores it
+        locally in Postgres, and surfaces it in a React UI with four tabs:
+        <strong>Home</strong>, <strong>Future</strong>, <strong>Subscriptions</strong>,
+        and <strong>Card optimizer</strong>.
       </p>
 
+      <div class="callout">
+        <strong>How to read these docs.</strong>
+        Start with this page for the big picture. When you want more detail, open the
+        next page or expand a “Dig deeper” section. You do not need to read everything
+        at once — follow the level that matches the question you have right now.
+      </div>
+
       <section>
-        <h2>What this project is</h2>
+        <h2>What you can do</h2>
+        <div class="feature-grid">
+          <div class="feature-tile">
+            <h3>Home</h3>
+            <p>
+              Link institutions, sync accounts and transactions, see balances and
+              recent activity. This is the data backbone everything else uses.
+            </p>
+          </div>
+          <div class="feature-tile">
+            <h3>Future</h3>
+            <p>
+              Project spend, income, liquid cash, and retirement balances forward.
+              Tweak assumptions and add one-off or recurring “insertions” (raises,
+              trips, loans).
+            </p>
+          </div>
+          <div class="feature-tile">
+            <h3>Subscriptions</h3>
+            <p>
+              Find recurring payments (streaming, utilities, memberships) from your
+              transaction history — similar amounts on a regular cadence.
+            </p>
+          </div>
+          <div class="feature-tile">
+            <h3>Card optimizer</h3>
+            <p>
+              Prefill monthly spend from your transactions, match linked credit cards
+              to a catalog, and rank which new card would add the most value after fees.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>The simple mental model</h2>
         <p>
-          Financial Copilot is a local-first personal project. Phase 1 is the ingestion backbone:
-          Plaid Link, encrypted access-token storage, raw payload archive, normalized core tables,
-          and analysis marts. The React UI lets you link sandbox (then real) institutions and inspect sync status.
+          Think of the app as a pipeline with three storage layers, then features that
+          read from those layers:
+        </p>
+        <pre class="flow">Banks (Plaid)
+  → raw JSON archive (exactly what Plaid sent)
+  → core tables (clean accounts, transactions, holdings)
+  → mart tables (pre-aggregated spending, net worth, cashflow)
+  → UI features (Home / Future / Subscriptions / Card optimizer)</pre>
+        <p>
+          You usually interact with the UI. The API and database are there so data
+          survives reloads and can be recomputed when you sync again.
         </p>
       </section>
 
       <section>
-        <h2>Stack</h2>
+        <h2>Stack (plain English)</h2>
         <ul>
-          <li><strong>Backend:</strong> Flask + SQLAlchemy + Alembic</li>
-          <li><strong>Database:</strong> PostgreSQL with schemas <code>raw</code>, <code>core</code>, <code>mart</code></li>
-          <li><strong>Frontend:</strong> React (Vite) + Plaid Link</li>
-          <li><strong>Integrations:</strong> Plaid (sandbox → development/production via env)</li>
+          <li><strong>Frontend</strong> — React app you open in the browser (Vite)</li>
+          <li><strong>Backend</strong> — Flask API that talks to Plaid and Postgres</li>
+          <li><strong>Database</strong> — PostgreSQL with schemas <code>raw</code>, <code>core</code>, <code>mart</code>, and <code>forecast</code></li>
+          <li><strong>Plaid</strong> — the service that securely connects banks (sandbox first, real later)</li>
         </ul>
       </section>
 
       <section>
-        <h2>Quick start</h2>
-        <ol>
+        <h2>Pick your depth</h2>
+        <ul class="level-list">
+          <li>
+            <a href="setup.html">
+              <strong>Level 1 — Get it running</strong>
+              <span>Env file, Postgres, API, UI. Enough to click around in sandbox.</span>
+            </a>
+          </li>
+          <li>
+            <a href="card-optimizer.html">
+              <strong>Level 2 — Feature guides</strong>
+              <span>Card optimizer and Future: what they do, how to use them, then how they compute.</span>
+            </a>
+          </li>
+          <li>
+            <a href="architecture.html">
+              <strong>Level 3 — How the system fits together</strong>
+              <span>Sync lifecycle, which pieces own which job, security notes.</span>
+            </a>
+          </li>
+          <li>
+            <a href="data-model.html">
+              <strong>Level 4 — Tables and schemas</strong>
+              <span>What lives in raw / core / mart / forecast when you peek in the database.</span>
+            </a>
+          </li>
+          <li>
+            <a href="api.html">
+              <strong>Level 5 — API reference</strong>
+              <span>Exact HTTP routes the UI calls. Useful when debugging or extending.</span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Quick start (shortest path)</h2>
+        <ol class="steps">
           <li>Copy <code>.env.example</code> → <code>.env</code> and add Plaid sandbox keys.</li>
           <li>Generate <code>TOKEN_ENCRYPTION_KEY</code> (see <a href="setup.html">Setup</a>).</li>
-          <li><code>docker compose up --build</code> for Postgres + API.</li>
-          <li><code>cd frontend && npm install && npm run dev</code></li>
-          <li>Open the UI, click <em>Connect institution</em>, use Plaid sandbox credentials.</li>
+          <li>Start Postgres + API (<code>docker compose up --build</code> or <code>./scripts/dev-api.sh</code>).</li>
+          <li><code>cd frontend && npm install && npm run dev</code> → open http://localhost:5173</li>
+          <li>Connect a sandbox institution (<code>user_good</code> / <code>pass_good</code>), sync, then try Future and Card optimizer.</li>
         </ol>
-      </section>
-
-      <section>
-        <h2>Data flow</h2>
-        <pre class="flow">Plaid Link → exchange public_token
-    → store encrypted access_token (core.plaid_items)
-    → sync accounts / transactions / holdings
-    → archive JSON (raw.payloads)
-    → upsert normalized rows (core.*)
-    → refresh marts (mart.*)
-    → UI / API reads</pre>
-      </section>
-
-      <section>
-        <h2>Docs map</h2>
-        <ul>
-          <li><a href="setup.html">Setup</a> — env, Docker, local run</li>
-          <li><a href="architecture.html">Architecture</a> — components and sync lifecycle</li>
-          <li><a href="data-model.html">Data model</a> — schemas and key tables</li>
-          <li><a href="api.html">API reference</a> — HTTP endpoints</li>
-          <li><a href="sandbox-to-prod.html">Sandbox → prod</a> — flipping Plaid environments</li>
-        </ul>
       </section>
     </main>
   </div>

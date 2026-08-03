@@ -397,14 +397,14 @@ export default function FuturePage() {
           ) : (
             <ResponsiveContainer width="100%" height={360}>
               <LineChart data={chartData} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
-                <CartesianGrid stroke="rgba(232,240,234,0.12)" />
+                <CartesianGrid stroke="rgba(44,74,58,0.1)" />
                 <XAxis
                   dataKey="year_month"
-                  tick={{ fill: '#9bb0a3', fontSize: 11 }}
+                  tick={{ fill: '#5f7368', fontSize: 11 }}
                   minTickGap={28}
                 />
                 <YAxis
-                  tick={{ fill: '#9bb0a3', fontSize: 11 }}
+                  tick={{ fill: '#5f7368', fontSize: 11 }}
                   tickFormatter={(v) =>
                     new Intl.NumberFormat('en-US', {
                       notation: 'compact',
@@ -415,9 +415,10 @@ export default function FuturePage() {
                 <Tooltip
                   formatter={(value) => formatMoney(value)}
                   contentStyle={{
-                    background: '#16241c',
-                    border: '1px solid rgba(232,240,234,0.12)',
+                    background: '#ffffff',
+                    border: '1px solid rgba(44,74,58,0.12)',
                     borderRadius: 8,
+                    color: '#1c2a24',
                   }}
                 />
                 <Legend />
@@ -425,7 +426,7 @@ export default function FuturePage() {
                   type="monotone"
                   dataKey="actual"
                   name="Actual"
-                  stroke="#c6f54c"
+                  stroke="#3d6b52"
                   dot={false}
                   strokeWidth={2}
                   connectNulls={false}
@@ -434,7 +435,7 @@ export default function FuturePage() {
                   type="monotone"
                   dataKey="forecast"
                   name="Forecast"
-                  stroke="#7ec8ff"
+                  stroke="#7a9e88"
                   dot={false}
                   strokeWidth={2}
                   strokeDasharray="6 4"

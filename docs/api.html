@@ -12,8 +12,13 @@
     <aside class="nav">
       <a class="brand" href="index.html">Financial Copilot</a>
       <nav>
+        <p class="nav-group">Start here</p>
         <a href="index.html">Overview</a>
         <a href="setup.html">Setup</a>
+        <p class="nav-group">Features</p>
+        <a href="card-optimizer.html">Card optimizer</a>
+        <a href="future-forecast.html">Future / forecast</a>
+        <p class="nav-group">Under the hood</p>
         <a href="architecture.html">Architecture</a>
         <a href="data-model.html">Data model</a>
         <a href="api.html" class="active">API reference</a>
@@ -23,16 +28,20 @@
     <main>
       <p class="eyebrow">API</p>
       <h1>HTTP reference</h1>
-      <p class="lede">Base URL locally: <code>http://localhost:5001</code> (or proxied via Vite as <code>/api</code>).</p>
+      <p class="lede">
+        Base URL locally: <code>http://localhost:5001</code> (or proxied via Vite as
+        <code>/api</code>). Skim the groups below; expand only the feature you’re debugging.
+      </p>
 
       <section>
         <h2>Health</h2>
         <pre>GET /api/health → { "status": "ok" }</pre>
       </section>
 
-      <section>
-        <h2>Plaid</h2>
-        <pre>POST /api/plaid/link-token
+      <details class="dig" open>
+        <summary>Dig deeper — Plaid</summary>
+        <div class="dig-body">
+          <pre>POST /api/plaid/link-token
 → { "link_token": "...", "plaid_env": "sandbox" }
 
 POST /api/plaid/exchange
@@ -40,31 +49,117 @@ body: { "public_token": "...", "metadata": { ... } }
 → { "item": {...}, "sync": {...} }
 
 GET /api/plaid/items
-→ { "items": [ ... ] }</pre>
-      </section>
+→ { "items": [ ... ] }
 
-      <section>
-        <h2>Sync</h2>
-        <pre>POST /api/sync/{item_id}
+DELETE /api/plaid/items/{item_id}
+→ disconnect item and local data</pre>
+        </div>
+      </details>
+
+      <details class="dig">
+        <summary>Dig deeper — Sync</summary>
+        <div class="dig-body">
+          <pre>POST /api/sync/{item_id}
 POST /api/sync/all
 POST /api/sync/marts
 POST /api/sync/webhook   # Plaid webhook receiver (stub + optional sync)</pre>
-      </section>
+        </div>
+      </details>
 
-      <section>
-        <h2>Core reads</h2>
-        <pre>GET /api/accounts
+      <details class="dig">
+        <summary>Dig deeper — Core reads</summary>
+        <div class="dig-body">
+          <pre>GET /api/accounts
 GET /api/transactions?limit=100&amp;account_id=
 GET /api/holdings</pre>
-      </section>
+        </div>
+      </details>
 
-      <section>
-        <h2>Mart reads</h2>
-        <pre>GET /api/mart/net-worth
+      <details class="dig">
+        <summary>Dig deeper — Mart reads</summary>
+        <div class="dig-body">
+          <pre>GET /api/mart/net-worth
 GET /api/mart/spending?year_month=YYYY-MM
 GET /api/mart/cashflow
 GET /api/mart/balances?as_of=YYYY-MM-DD</pre>
-      </section>
+        </div>
+      </details>
+
+      <details class="dig" open>
+        <summary>Dig deeper — Forecast (Future tab)</summary>
+        <div class="dig-body">
+          <pre>GET /api/forecast/chart?mode=spend|income|liquid|retirement
+    &amp;history_months=24&amp;horizon_years=5
+
+GET /api/forecast/assumptions
+PUT /api/forecast/assumptions
+body: { "category_key": "...", "trailing_avg_override": ..., "trend_annual_override": ..., ... }
+
+GET /api/forecast/retirement
+PUT /api/forecast/retirement
+body: { "contribution_amount": ..., "contribution_cadence": "monthly|annual", ... }
+
+GET  /api/forecast/insertions
+POST /api/forecast/insertions
+body: { "name", "amount", "start_date", "flow_type"?, "amount_mode"?, "end_date"?, ... }
+DELETE /api/forecast/insertions/{id}</pre>
+          <p>See <a href="future-forecast.html">Future / forecast</a> for how these fit the UI.</p>
+        </div>
+      </details>
+
+      <details class="dig" open>
+        <summary>Dig deeper — Subscriptions</summary>
+        <div class="dig-body">
+          <pre>GET /api/recurring
+→ {
+    "as_of": "YYYY-MM-DD",
+    "lookback_days": 540,
+    "summary": {
+      "active_count": 12,
+      "cancelled_count": 2,
+      "monthly_total": 248.5,
+      "annual_total": 2982
+    },
+    "subscriptions": [{
+      "id", "name", "average_amount", "last_amount",
+      "frequency", "frequency_label", "monthly_cost",
+      "occurrence_count", "first_date", "last_date",
+      "next_expected_date", "status", "confidence",
+      "category", "transactions": [...]
+    }]
+  }</pre>
+          <p>
+            Built from synced <code>core.transactions</code> (not Plaid’s Recurring add-on).
+            Groups merchants with similar amounts on a regular cadence
+            (weekly → yearly), excludes transfers and card payoffs.
+          </p>
+        </div>
+      </details>
+
+      <details class="dig" open>
+        <summary>Dig deeper — Card optimizer</summary>
+        <div class="dig-body">
+          <pre>GET /api/cards/spend-profile?months=3
+→ {
+    "months_used": ["YYYY-MM", ...],
+    "monthly_avg": { "dining": 420.5, "all_other": 900, ... },
+    "category_ids": ["dining", ...],
+    "rent_monthly_avg": 0,
+    "source": "plaid"
+  }
+
+GET /api/cards/wallet-suggestions
+→ {
+    "suggestions": [{
+      "account_id", "name", "matched_card_id", "confidence", ...
+    }]
+  }</pre>
+          <p>
+            Prefills only. Ranking runs in the browser. See
+            <a href="card-optimizer.html">Card optimizer</a>.
+          </p>
+        </div>
+      </details>
     </main>
   </div>
 </body>

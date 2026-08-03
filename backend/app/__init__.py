@@ -23,6 +23,8 @@ def create_app(config_object: type = Config) -> Flask:
     from app.blueprints.accounts import bp as accounts_bp
     from app.blueprints.mart import bp as mart_bp
     from app.blueprints.forecast import bp as forecast_bp
+    from app.blueprints.cards import bp as cards_bp
+    from app.blueprints.recurring import bp as recurring_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(plaid_bp, url_prefix="/api/plaid")
@@ -30,6 +32,8 @@ def create_app(config_object: type = Config) -> Flask:
     app.register_blueprint(accounts_bp, url_prefix="/api")
     app.register_blueprint(mart_bp, url_prefix="/api/mart")
     app.register_blueprint(forecast_bp, url_prefix="/api/forecast")
+    app.register_blueprint(cards_bp, url_prefix="/api/cards")
+    app.register_blueprint(recurring_bp, url_prefix="/api/recurring")
 
     @app.before_request
     def _ensure_user_once():

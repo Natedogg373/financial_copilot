@@ -12,8 +12,13 @@
     <aside class="nav">
       <a class="brand" href="index.html">Financial Copilot</a>
       <nav>
+        <p class="nav-group">Start here</p>
         <a href="index.html">Overview</a>
         <a href="setup.html">Setup</a>
+        <p class="nav-group">Features</p>
+        <a href="card-optimizer.html">Card optimizer</a>
+        <a href="future-forecast.html">Future / forecast</a>
+        <p class="nav-group">Under the hood</p>
         <a href="architecture.html" class="active">Architecture</a>
         <a href="data-model.html">Data model</a>
         <a href="api.html">API reference</a>
@@ -22,36 +27,84 @@
     </aside>
     <main>
       <p class="eyebrow">Architecture</p>
-      <h1>How the backbone fits together</h1>
+      <h1>How the pieces fit together</h1>
+      <p class="lede">
+        High level first: a React UI talks to a Flask API, which talks to Plaid and
+        Postgres. Features either read prepared “mart” data or compute on top of core
+        transactions.
+      </p>
+
+      <section>
+        <h2>Big picture</h2>
+        <pre class="flow">React UI (Home · Future · Subscriptions · Card optimizer)
+        │  /api  (Vite proxy → Flask)
+        ▼
+Flask blueprints
+  plaid · sync · accounts · mart · forecast · cards · recurring
+        │
+        ├── Plaid API (link, exchange, transactions, holdings)
+        └── Postgres
+              raw → core → mart
+              forecast (assumptions, insertions, retirement)</pre>
+      </section>
 
       <section>
         <h2>Components</h2>
         <table>
           <thead><tr><th>Piece</th><th>Role</th></tr></thead>
           <tbody>
-            <tr><td>React UI</td><td>Plaid Link, institution list, sync controls, balances / recent txns</td></tr>
-            <tr><td>Flask API</td><td>Blueprints for plaid, sync, accounts, mart; CORS for Vite origin</td></tr>
-            <tr><td>Plaid client</td><td>Link token, exchange, accounts, transactions/sync, investments holdings</td></tr>
+            <tr><td>React UI</td><td>Four tabs: link/sync/inspect (Home), projections (Future), recurring payments (Subscriptions), rewards ranking (Card optimizer)</td></tr>
+            <tr><td>Flask API</td><td>Blueprints for Plaid, sync, accounts, marts, forecast, cards, recurring; CORS for the Vite origin</td></tr>
+            <tr><td>Plaid client</td><td>Link token, exchange, accounts, transactions sync, investments holdings</td></tr>
             <tr><td>Ingest service</td><td>Archive to <code>raw</code>, upsert <code>core</code>, trigger mart refresh</td></tr>
-            <tr><td>Postgres</td><td>Three schemas: raw → core → mart</td></tr>
+            <tr><td>Forecast services</td><td>Compose history + projections from core/mart + user overrides</td></tr>
+            <tr><td>Card services</td><td>Spend-profile averages + wallet name matching against the catalog</td></tr>
+            <tr><td>Postgres</td><td>Schemas: <code>raw</code>, <code>core</code>, <code>mart</code>, <code>forecast</code></td></tr>
           </tbody>
         </table>
       </section>
 
-      <section>
-        <h2>Sync lifecycle</h2>
-        <ol>
-          <li>UI requests <code>POST /api/plaid/link-token</code>.</li>
-          <li>User completes Plaid Link; UI sends <code>public_token</code> to <code>POST /api/plaid/exchange</code>.</li>
-          <li>API stores <code>access_token</code> encrypted on <code>core.plaid_items</code>.</li>
-          <li>Immediate <code>sync_item</code>: accounts → transactions sync (cursor) → holdings (if product available).</li>
-          <li>Each Plaid response is stored in <code>raw.payloads</code>.</li>
-          <li>Normalized upserts land in <code>core.*</code>; transaction cursor in <code>raw.sync_cursors</code>.</li>
-          <li><code>refresh_marts_for_user</code> rebuilds balances, spending, net worth, cashflow.</li>
-          <li>Manual re-sync via <code>POST /api/sync/{item_id}</code> or <code>/api/sync/all</code>.</li>
-          <li><code>POST /api/sync/webhook</code> stubs Plaid webhooks (stores payload; can trigger sync).</li>
-        </ol>
-      </section>
+      <details class="dig" open>
+        <summary>Dig deeper — sync lifecycle (Home / ingest)</summary>
+        <div class="dig-body">
+          <ol>
+            <li>UI requests <code>POST /api/plaid/link-token</code>.</li>
+            <li>User completes Plaid Link; UI sends <code>public_token</code> to <code>POST /api/plaid/exchange</code>.</li>
+            <li>API stores <code>access_token</code> encrypted on <code>core.plaid_items</code>.</li>
+            <li>Immediate <code>sync_item</code>: accounts → transactions sync (cursor) → holdings (if available).</li>
+            <li>Each Plaid response is stored in <code>raw.payloads</code>.</li>
+            <li>Normalized upserts land in <code>core.*</code>; transaction cursor in <code>raw.sync_cursors</code>.</li>
+            <li><code>refresh_marts_for_user</code> rebuilds balances, spending, net worth, cashflow.</li>
+            <li>Manual re-sync via <code>POST /api/sync/{item_id}</code> or <code>/api/sync/all</code>.</li>
+            <li>Disconnect via <code>DELETE /api/plaid/items/{item_id}</code> (removes local item data).</li>
+            <li><code>POST /api/sync/webhook</code> stubs Plaid webhooks (stores payload; can trigger sync).</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="dig">
+        <summary>Dig deeper — how Future uses the backbone</summary>
+        <div class="dig-body">
+          <p>
+            Forecast does not re-call Plaid. It reads your already-synced history,
+            applies category assumptions from <code>forecast.*</code>, layers insertions,
+            and returns a chart series for the UI. See
+            <a href="future-forecast.html">Future / forecast</a>.
+          </p>
+        </div>
+      </details>
+
+      <details class="dig">
+        <summary>Dig deeper — how Card optimizer uses the backbone</summary>
+        <div class="dig-body">
+          <p>
+            Prefill endpoints read <code>core.transactions</code> / accounts and map them
+            into rewards categories. Ranking math runs in the browser against a static
+            catalog. Wallet/spend edits stay in <code>localStorage</code>. See
+            <a href="card-optimizer.html">Card optimizer</a>.
+          </p>
+        </div>
+      </details>
 
       <section>
         <h2>Security notes</h2>

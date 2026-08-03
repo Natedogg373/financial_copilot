@@ -1,8 +1,23 @@
 # Financial Copilot
 
-Personal financial data backbone: **Plaid Link → Postgres (`raw` / `core` / `mart`) → Flask API → React UI**.
+Personal finance app: **Plaid Link → Postgres → Flask API → React UI** with three tabs —
+
+- **Home** — link institutions, sync accounts/transactions, inspect balances
+- **Future** — project spend, income, liquid cash, and retirement
+- **Card optimizer** — rank catalog cards against your spend and wallet
 
 Start in **Plaid sandbox**, then flip env vars to development/production when you are ready to link real institutions.
+
+## Documentation
+
+Open [`docs/index.html`](docs/index.html) in a browser. Docs are written **high-level first**, with “Dig deeper” sections and feature pages so you can go one level at a time:
+
+| Start here | Then dig in |
+|------------|-------------|
+| [Overview](docs/index.html) | [Architecture](docs/architecture.html) · [Data model](docs/data-model.html) · [API](docs/api.html) |
+| [Setup](docs/setup.html) | [Sandbox → prod](docs/sandbox-to-prod.html) |
+| [Card optimizer](docs/card-optimizer.html) | Prefill API + browser ranking |
+| [Future / forecast](docs/future-forecast.html) | Assumptions, insertions, retirement |
 
 ## Quick start
 
@@ -45,7 +60,7 @@ psql -h localhost -d postgres -c "ALTER USER copilot WITH PASSWORD 'copilot';" |
 
 - API: http://localhost:5001  
 - Health: http://localhost:5001/api/health  
-- Docs: open [`docs/index.html`](docs/index.html) in a browser (standalone; not served by the app) 
+- Docs: open [`docs/index.html`](docs/index.html) in a browser (standalone; not served by the app)
 
 Migrations run on API boot (Compose) or via `alembic upgrade head` / the dev script.
 
@@ -63,19 +78,18 @@ Open http://localhost:5173 — click **Connect institution** and use Plaid sandb
 
 | Path | Purpose |
 |------|---------|
-| `backend/` | Flask app, Plaid client, ingest + mart refresh, Alembic |
-| `frontend/` | Vite + React + Plaid Link |
-| `docs/` | Living HTML documentation |
+| `backend/` | Flask app, Plaid client, ingest + marts + forecast + cards, Alembic |
+| `frontend/` | Vite + React + Plaid Link (Home / Future / Card optimizer) |
+| `docs/` | Living HTML documentation (progressive detail) |
 | `docker-compose.yml` | Postgres 16 + API |
 
-## API surface (initial)
+## API surface (summary)
 
-- `POST /api/plaid/link-token`
-- `POST /api/plaid/exchange`
-- `GET /api/plaid/items`
-- `POST /api/sync/{item_id}` · `POST /api/sync/all` · `POST /api/sync/marts`
-- `GET /api/accounts` · `GET /api/transactions` · `GET /api/holdings`
-- `GET /api/mart/net-worth` · `/spending` · `/cashflow` · `/balances`
+- Plaid: link-token, exchange, items, disconnect
+- Sync: item / all / marts / webhook
+- Reads: accounts, transactions, holdings, marts
+- Forecast: chart, assumptions, retirement, insertions
+- Cards: spend-profile, wallet-suggestions
 
 See [docs/api.html](docs/api.html) for details.
 
@@ -90,3 +104,4 @@ See [docs/api.html](docs/api.html) for details.
 - Single personal user for now (`DEFAULT_USER_ID`); schema is still keyed by `user_id`.
 - Plaid access tokens are encrypted at rest with Fernet.
 - Free Plaid tiers often limit linked Items (e.g. 10) — iterate in sandbox first.
+- Card catalog fees/bonuses are estimates for prototyping, not financial advice.

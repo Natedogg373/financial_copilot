@@ -49,4 +49,8 @@ export const api = {
   createInsertion: (body) =>
     request('/api/forecast/insertions', { method: 'POST', body: JSON.stringify(body) }),
   deleteInsertion: (id) => request(`/api/forecast/insertions/${id}`, { method: 'DELETE' }),
+  cardsSpendProfile: (months = 3) =>
+    request(`/api/cards/spend-profile?months=${months}`),
+  cardsWalletSuggestions: () => request('/api/cards/wallet-suggestions'),
+  listRecurring: () => request('/api/recurring'),
 }

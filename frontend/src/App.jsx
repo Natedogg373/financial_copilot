@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { usePlaidLink } from 'react-plaid-link'
 import { api } from './api'
+import leafWash from './assets/home-leaf-wash.jpg'
+import CardOptimizerPage from './CardOptimizerPage'
 import FuturePage from './FuturePage'
+import SubscriptionsPage from './SubscriptionsPage'
 import './App.css'
+
+function greetingForNow(date = new Date()) {
+  const hour = date.getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
+}
 
 function formatMoney(value, currency = 'USD') {
   if (value == null || Number.isNaN(Number(value))) return '—'
@@ -70,36 +80,133 @@ function toggleId(set, id) {
   })
 }
 
+function CardOptimizerTab() {
+  const [spendProfile, setSpendProfile] = useState(null)
+  const [walletSuggestions, setWalletSuggestions] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const [spend, wallet] = await Promise.all([
+          api.cardsSpendProfile(3),
+          api.cardsWalletSuggestions(),
+        ])
+        if (!cancelled) {
+          setSpendProfile(spend)
+          setWalletSuggestions(wallet)
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Failed to load optimizer data')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [refreshKey])
+
+  return (
+    <CardOptimizerPage
+      spendProfile={spendProfile}
+      walletSuggestions={walletSuggestions}
+      loading={loading}
+      error={error}
+      onRefresh={() => setRefreshKey((k) => k + 1)}
+    />
+  )
+}
+
+function SubscriptionsTab() {
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const result = await api.listRecurring()
+        if (!cancelled) setData(result)
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Failed to load subscriptions')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [refreshKey])
+
+  return (
+    <SubscriptionsPage
+      data={data}
+      loading={loading}
+      error={error}
+      onRefresh={() => setRefreshKey((k) => k + 1)}
+    />
+  )
+}
+
+const TABS = [
+  { id: 'home', label: 'Home' },
+  { id: 'future', label: 'Financial future' },
+  { id: 'subscriptions', label: 'Subscriptions' },
+  { id: 'cards', label: 'Card optimizer' },
+]
+
 export default function App() {
   const [tab, setTab] = useState('home')
 
   return (
-    <div className="shell">
+    <div className={`shell ${tab === 'home' ? 'shell-home' : ''}`}>
       <nav className="topnav">
-        <span className="topnav-brand">Financial Copilot</span>
+        <span className="topnav-brand">
+          <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12.2 2.4c.4 2.8-.2 5.2-1.6 7.2 2.1-.5 4-.2 5.6 1.1-1.8 2.6-4.4 4.2-7.4 4.6.6 2.2.4 4.2-.4 6.1-3.1-2.1-4.8-5.4-4.6-9.1.2-3.2 1.8-6.1 4.4-8.2 1.2-.9 2.6-1.5 4-1.7z"
+            />
+          </svg>
+          Financial Copilot
+        </span>
         <div className="topnav-tabs">
-          <button
-            type="button"
-            className={`topnav-tab ${tab === 'home' ? 'active' : ''}`}
-            onClick={() => setTab('home')}
-          >
-            Home
-          </button>
-          <button
-            type="button"
-            className={`topnav-tab ${tab === 'future' ? 'active' : ''}`}
-            onClick={() => setTab('future')}
-          >
-            Financial future
-          </button>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`topnav-tab ${tab === t.id ? 'active' : ''}`}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </nav>
-      {tab === 'home' ? <HomePage /> : <FuturePage />}
+      {tab === 'home' ? (
+        <HomePage onNavigate={setTab} />
+      ) : tab === 'future' ? (
+        <FuturePage />
+      ) : tab === 'subscriptions' ? (
+        <SubscriptionsTab />
+      ) : (
+        <CardOptimizerTab />
+      )}
     </div>
   )
 }
 
-function HomePage() {
+function HomePage({ onNavigate }) {
   const [items, setItems] = useState([])
   const [accounts, setAccounts] = useState([])
   const [transactions, setTransactions] = useState([])
@@ -211,219 +318,386 @@ function HomePage() {
     }
   }
 
+  const lastSynced = items
+    .map((i) => i.last_synced_at)
+    .filter(Boolean)
+    .sort()
+    .at(-1)
+
+  const guidedActions = [
+    items.length === 0
+      ? {
+          id: 'connect',
+          title: 'Connect an institution',
+          detail: 'Link a bank or brokerage through Plaid to start your calm overview.',
+          icon: 'link',
+          cta: 'connect',
+        }
+      : {
+          id: 'sync',
+          title: syncing ? 'Syncing balances…' : 'Refresh your balances',
+          detail: lastSynced
+            ? `Last synced ${new Date(lastSynced).toLocaleString()}.`
+            : 'Pull the latest balances and transactions.',
+          icon: 'sync',
+          cta: 'sync',
+          disabled: syncing,
+        },
+    {
+      id: 'subs',
+      title: 'Review subscriptions',
+      detail: 'Spot recurring charges and decide what still earns its keep.',
+      icon: 'subs',
+      cta: () => onNavigate('subscriptions'),
+    },
+    {
+      id: 'cards',
+      title: 'Optimize card rewards',
+      detail: 'Match spend categories to the cards that pay you back.',
+      icon: 'cards',
+      cta: () => onNavigate('cards'),
+    },
+  ]
+
+  const exploreItems = [
+    {
+      id: 'future',
+      label: 'Financial future',
+      detail: 'Project liquid and retirement paths forward.',
+      meta: 'Forecast',
+      tab: 'future',
+    },
+    {
+      id: 'subscriptions',
+      label: 'Subscriptions',
+      detail: 'Recurring spend, surfaced from transactions.',
+      meta: `${transactions.length ? 'From your history' : 'After sync'}`,
+      tab: 'subscriptions',
+    },
+    {
+      id: 'cards',
+      label: 'Card optimizer',
+      detail: 'Wallet suggestions from your spend profile.',
+      meta: 'Rewards',
+      tab: 'cards',
+    },
+  ]
+
   return (
-    <div className="page">
-      <header className="hero">
-        <p className="brand">Financial Copilot</p>
-        <h1>Your accounts, structured.</h1>
-        <p className="lede">
-          Link institutions through Plaid, ingest into Postgres, and query
-          analysis-ready datamarts.
-        </p>
-        <div className="actions">
-          <ConnectButton onSuccess={refresh} onError={(e) => setError(e.message || String(e))} />
-          <button type="button" className="btn ghost" onClick={handleSyncAll} disabled={syncing || !items.length}>
-            {syncing ? 'Syncing…' : 'Sync all'}
-          </button>
-        </div>
-        {status && <p className="status ok">{status}</p>}
-        {error && <p className="status err">{error}</p>}
-      </header>
+    <div className="home-dashboard">
+      <div className="home-hero-band">
+        <div
+          className="home-leaf-wash"
+          style={{ backgroundImage: `url(${leafWash})` }}
+          aria-hidden="true"
+        />
+        <div className="home-hero-inner">
+          <header className="home-hero">
+            <p className="home-kicker">{greetingForNow()}</p>
+            <h1>
+              {items.length === 0 ? 'Start with a clear picture.' : "Here's where you stand."}
+            </h1>
+            <p className="lede">
+              {items.length === 0
+                ? 'Connect an institution when you are ready — balances, subscriptions, and rewards stay in one calm place.'
+                : `${items.length} institution${items.length === 1 ? '' : 's'} · ${accounts.length} account${accounts.length === 1 ? '' : 's'} linked. Take a breath, then choose what to look at next.`}
+            </p>
+            <div className="actions">
+              <ConnectButton onSuccess={refresh} onError={(e) => setError(e.message || String(e))} />
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={handleSyncAll}
+                disabled={syncing || !items.length}
+              >
+                {syncing ? 'Syncing…' : 'Sync all'}
+              </button>
+            </div>
+            {status && <p className="status ok">{status}</p>}
+            {error && <p className="status err">{error}</p>}
+          </header>
 
-      <section className="section">
-        <div className="section-head">
-          <h2>Net worth</h2>
-          <p>Assets split into liquid vs retirement; from the mart layer after sync.</p>
+          <section className="overview-card" aria-label="Net worth overview">
+            <div className="overview-primary">
+              <span className="label">Net worth</span>
+              <strong>{formatMoney(netWorth?.net_worth)}</strong>
+              <span className="overview-note">
+                {netWorth
+                  ? 'From your latest synced balances'
+                  : 'Appears after you sync institutions'}
+              </span>
+            </div>
+            <div className="overview-metrics">
+              <div>
+                <span className="label">Liquid</span>
+                <strong>{formatMoney(netWorth?.liquid_assets)}</strong>
+              </div>
+              <div>
+                <span className="label">Retirement</span>
+                <strong>{formatMoney(netWorth?.retirement_assets)}</strong>
+              </div>
+              <div>
+                <span className="label">Liabilities</span>
+                <strong>{formatMoney(netWorth?.liabilities)}</strong>
+              </div>
+              <div>
+                <span className="label">Accounts</span>
+                <strong>{accounts.length || '—'}</strong>
+              </div>
+            </div>
+          </section>
         </div>
-        <div className="networth">
-          <div>
-            <span className="label">Net</span>
-            <strong>{formatMoney(netWorth?.net_worth)}</strong>
-          </div>
-          <div>
-            <span className="label">Liquid</span>
-            <strong>{formatMoney(netWorth?.liquid_assets)}</strong>
-          </div>
-          <div>
-            <span className="label">Retirement</span>
-            <strong>{formatMoney(netWorth?.retirement_assets)}</strong>
-          </div>
-          <div>
-            <span className="label">Liabilities</span>
-            <strong>{formatMoney(netWorth?.liabilities)}</strong>
-          </div>
-        </div>
-      </section>
+      </div>
 
-      <section className="section">
-        <div className="section-head">
-          <h2>Institutions</h2>
-          <p>Expand an institution for its accounts and recent transactions.</p>
-        </div>
-        {items.length === 0 ? (
-          <p className="empty">No institutions yet — connect one to start.</p>
-        ) : (
-          <ul className="institution-list">
-            {items.map((item) => {
-              const itemAccounts = accountsByItem.get(item.id) || []
-              const itemOpen = openItems.has(item.id)
-              const itemTxnIds = itemAccounts.map((a) => a.id)
-              const itemTxns = transactions.filter((t) => itemTxnIds.includes(t.account_id)).slice(0, 25)
-              const txnsOpen = openTxnPanels.has(item.id)
-
-              return (
-                <li key={item.id} className="institution">
-                  <div className="institution-row">
+      <div className="home-body">
+        <div className="home-main">
+          <section className="home-panel">
+            <div className="panel-head">
+              <h2>Today&apos;s guided actions</h2>
+            </div>
+            <ul className="action-list">
+              {guidedActions.map((action) => (
+                <li key={action.id}>
+                  {action.cta === 'connect' ? (
+                    <div className="action-card action-card-static">
+                      <span className={`action-icon action-icon-${action.icon}`} aria-hidden="true" />
+                      <span className="action-copy">
+                        <strong>{action.title}</strong>
+                        <span>{action.detail}</span>
+                      </span>
+                      <ConnectButton
+                        onSuccess={refresh}
+                        onError={(e) => setError(e.message || String(e))}
+                      />
+                    </div>
+                  ) : (
                     <button
                       type="button"
-                      className="disclosure"
-                      aria-expanded={itemOpen}
-                      onClick={() => toggleId(setOpenItems, item.id)}
+                      className="action-card"
+                      disabled={action.disabled}
+                      onClick={() => {
+                        if (action.cta === 'sync') handleSyncAll()
+                        else if (typeof action.cta === 'function') action.cta()
+                      }}
                     >
-                      <span className={`chevron ${itemOpen ? 'open' : ''}`} aria-hidden>
-                        ▸
+                      <span className={`action-icon action-icon-${action.icon}`} aria-hidden="true" />
+                      <span className="action-copy">
+                        <strong>{action.title}</strong>
+                        <span>{action.detail}</span>
                       </span>
-                      <span className="disclosure-copy">
-                        <strong>{item.institution_name || 'Institution'}</strong>
-                        <span className="meta">
-                          {itemAccounts.length} account{itemAccounts.length === 1 ? '' : 's'}
-                          {' · '}
-                          {item.status}
-                          {item.last_synced_at
-                            ? ` · synced ${new Date(item.last_synced_at).toLocaleString()}`
-                            : ' · never synced'}
-                        </span>
-                        {item.error && <span className="meta err">{item.error}</span>}
+                      <span className="action-arrow" aria-hidden="true">
+                        →
                       </span>
                     </button>
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="btn small"
-                        disabled={syncing || busyItemId === item.id}
-                        onClick={() => handleSyncOne(item.id)}
-                      >
-                        Sync
-                      </button>
-                      <button
-                        type="button"
-                        className="btn small danger"
-                        disabled={busyItemId === item.id}
-                        onClick={() => handleDisconnect(item)}
-                      >
-                        Disconnect
-                      </button>
-                    </div>
-                  </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
 
-                  {itemOpen && (
-                    <div className="institution-body">
-                      <p className="panel-label">Accounts</p>
-                      {itemAccounts.length === 0 ? (
-                        <p className="empty nested">No accounts synced yet.</p>
-                      ) : (
-                        <ul className="nested-list">
-                          {itemAccounts.map((a) => {
-                            const acctOpen = openAccounts.has(a.id)
-                            const acctTxns = (txnsByAccount.get(a.id) || []).slice(0, 10)
-                            return (
-                              <li key={a.id} className="account-block">
-                                <button
-                                  type="button"
-                                  className="disclosure account-disclosure"
-                                  aria-expanded={acctOpen}
-                                  onClick={() => toggleId(setOpenAccounts, a.id)}
-                                >
-                                  <span className={`chevron ${acctOpen ? 'open' : ''}`} aria-hidden>
-                                    ▸
-                                  </span>
-                                  <span className="disclosure-copy">
-                                    <strong>
-                                      {a.name}
-                                      {a.mask ? ` ····${a.mask}` : ''}
-                                    </strong>
-                                    <span className="meta">
-                                      {a.type}
-                                      {a.subtype ? ` / ${a.subtype}` : ''}
-                                      {acctTxns.length ? ` · ${acctTxns.length} recent txn${acctTxns.length === 1 ? '' : 's'}` : ''}
-                                    </span>
-                                  </span>
-                                  <strong className="balance">
-                                    {formatMoney(a.current_balance, a.currency)}
-                                  </strong>
-                                </button>
-                                {acctOpen && (
-                                  <div className="account-txns">
-                                    {acctTxns.length === 0 ? (
-                                      <p className="empty nested">No recent transactions for this account.</p>
-                                    ) : (
-                                      <ul className="list dense">
-                                        {acctTxns.map((t) => (
-                                          <li key={t.id}>
-                                            <div>
-                                              <strong>{t.merchant_name || t.name || 'Transaction'}</strong>
-                                              <span className="meta">{t.date}</span>
-                                            </div>
-                                            <strong className="balance">
-                                              {formatMoney(t.amount, t.currency || 'USD')}
-                                            </strong>
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    )}
-                                  </div>
-                                )}
-                              </li>
-                            )
-                          })}
-                        </ul>
-                      )}
+          <section className="home-panel">
+            <div className="panel-head">
+              <h2>Institutions</h2>
+              <p>Expand for accounts and recent transactions.</p>
+            </div>
+            {items.length === 0 ? (
+              <p className="empty">No institutions yet — connect one to start.</p>
+            ) : (
+              <ul className="institution-list">
+                {items.map((item) => {
+                  const itemAccounts = accountsByItem.get(item.id) || []
+                  const itemOpen = openItems.has(item.id)
+                  const itemTxnIds = itemAccounts.map((a) => a.id)
+                  const itemTxns = transactions
+                    .filter((t) => itemTxnIds.includes(t.account_id))
+                    .slice(0, 25)
+                  const txnsOpen = openTxnPanels.has(item.id)
 
-                      <button
-                        type="button"
-                        className="disclosure panel-toggle"
-                        aria-expanded={txnsOpen}
-                        onClick={() => toggleId(setOpenTxnPanels, item.id)}
-                      >
-                        <span className={`chevron ${txnsOpen ? 'open' : ''}`} aria-hidden>
-                          ▸
-                        </span>
-                        <span className="disclosure-copy">
-                          <strong>Recent transactions</strong>
-                          <span className="meta">
-                            {itemTxns.length} shown across this institution
+                  return (
+                    <li key={item.id} className="institution">
+                      <div className="institution-row">
+                        <button
+                          type="button"
+                          className="disclosure"
+                          aria-expanded={itemOpen}
+                          onClick={() => toggleId(setOpenItems, item.id)}
+                        >
+                          <span className={`chevron ${itemOpen ? 'open' : ''}`} aria-hidden>
+                            ▸
                           </span>
-                        </span>
-                      </button>
-                      {txnsOpen && (
-                        <div className="institution-txns">
-                          {itemTxns.length === 0 ? (
-                            <p className="empty nested">No transactions ingested yet.</p>
+                          <span className="disclosure-copy">
+                            <strong>{item.institution_name || 'Institution'}</strong>
+                            <span className="meta">
+                              {itemAccounts.length} account{itemAccounts.length === 1 ? '' : 's'}
+                              {' · '}
+                              {item.status}
+                              {item.last_synced_at
+                                ? ` · synced ${new Date(item.last_synced_at).toLocaleString()}`
+                                : ' · never synced'}
+                            </span>
+                            {item.error && <span className="meta err">{item.error}</span>}
+                          </span>
+                        </button>
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="btn small"
+                            disabled={syncing || busyItemId === item.id}
+                            onClick={() => handleSyncOne(item.id)}
+                          >
+                            Sync
+                          </button>
+                          <button
+                            type="button"
+                            className="btn small danger"
+                            disabled={busyItemId === item.id}
+                            onClick={() => handleDisconnect(item)}
+                          >
+                            Disconnect
+                          </button>
+                        </div>
+                      </div>
+
+                      {itemOpen && (
+                        <div className="institution-body">
+                          <p className="panel-label">Accounts</p>
+                          {itemAccounts.length === 0 ? (
+                            <p className="empty nested">No accounts synced yet.</p>
                           ) : (
-                            <ul className="list dense">
-                              {itemTxns.map((t) => (
-                                <li key={t.id}>
-                                  <div>
-                                    <strong>{t.merchant_name || t.name || 'Transaction'}</strong>
-                                    <span className="meta">{t.date}</span>
-                                  </div>
-                                  <strong className="balance">
-                                    {formatMoney(t.amount, t.currency || 'USD')}
-                                  </strong>
-                                </li>
-                              ))}
+                            <ul className="nested-list">
+                              {itemAccounts.map((a) => {
+                                const acctOpen = openAccounts.has(a.id)
+                                const acctTxns = (txnsByAccount.get(a.id) || []).slice(0, 10)
+                                return (
+                                  <li key={a.id} className="account-block">
+                                    <button
+                                      type="button"
+                                      className="disclosure account-disclosure"
+                                      aria-expanded={acctOpen}
+                                      onClick={() => toggleId(setOpenAccounts, a.id)}
+                                    >
+                                      <span className={`chevron ${acctOpen ? 'open' : ''}`} aria-hidden>
+                                        ▸
+                                      </span>
+                                      <span className="disclosure-copy">
+                                        <strong>
+                                          {a.name}
+                                          {a.mask ? ` ····${a.mask}` : ''}
+                                        </strong>
+                                        <span className="meta">
+                                          {a.type}
+                                          {a.subtype ? ` / ${a.subtype}` : ''}
+                                          {acctTxns.length
+                                            ? ` · ${acctTxns.length} recent txn${acctTxns.length === 1 ? '' : 's'}`
+                                            : ''}
+                                        </span>
+                                      </span>
+                                      <strong className="balance">
+                                        {formatMoney(a.current_balance, a.currency)}
+                                      </strong>
+                                    </button>
+                                    {acctOpen && (
+                                      <div className="account-txns">
+                                        {acctTxns.length === 0 ? (
+                                          <p className="empty nested">
+                                            No recent transactions for this account.
+                                          </p>
+                                        ) : (
+                                          <ul className="list dense">
+                                            {acctTxns.map((t) => (
+                                              <li key={t.id}>
+                                                <div>
+                                                  <strong>
+                                                    {t.merchant_name || t.name || 'Transaction'}
+                                                  </strong>
+                                                  <span className="meta">{t.date}</span>
+                                                </div>
+                                                <strong className="balance">
+                                                  {formatMoney(t.amount, t.currency || 'USD')}
+                                                </strong>
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        )}
+                                      </div>
+                                    )}
+                                  </li>
+                                )
+                              })}
                             </ul>
+                          )}
+
+                          <button
+                            type="button"
+                            className="disclosure panel-toggle"
+                            aria-expanded={txnsOpen}
+                            onClick={() => toggleId(setOpenTxnPanels, item.id)}
+                          >
+                            <span className={`chevron ${txnsOpen ? 'open' : ''}`} aria-hidden>
+                              ▸
+                            </span>
+                            <span className="disclosure-copy">
+                              <strong>Recent transactions</strong>
+                              <span className="meta">
+                                {itemTxns.length} shown across this institution
+                              </span>
+                            </span>
+                          </button>
+                          {txnsOpen && (
+                            <div className="institution-txns">
+                              {itemTxns.length === 0 ? (
+                                <p className="empty nested">No transactions ingested yet.</p>
+                              ) : (
+                                <ul className="list dense">
+                                  {itemTxns.map((t) => (
+                                    <li key={t.id}>
+                                      <div>
+                                        <strong>
+                                          {t.merchant_name || t.name || 'Transaction'}
+                                        </strong>
+                                        <span className="meta">{t.date}</span>
+                                      </div>
+                                      <strong className="balance">
+                                        {formatMoney(t.amount, t.currency || 'USD')}
+                                      </strong>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
-                    </div>
-                  )}
-                </li>
-              )
-            })}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <aside className="home-aside">
+          <div className="panel-head">
+            <h2>Explore</h2>
+            <p>Jump into the tools built around your data.</p>
+          </div>
+          <ul className="explore-list">
+            {exploreItems.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className="explore-card"
+                  onClick={() => onNavigate(item.tab)}
+                >
+                  <span className="explore-meta">{item.meta}</span>
+                  <strong>{item.label}</strong>
+                  <span className="explore-detail">{item.detail}</span>
+                </button>
+              </li>
+            ))}
           </ul>
-        )}
-      </section>
+        </aside>
+      </div>
     </div>
   )
 }

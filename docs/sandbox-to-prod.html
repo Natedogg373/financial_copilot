@@ -12,8 +12,13 @@
     <aside class="nav">
       <a class="brand" href="index.html">Financial Copilot</a>
       <nav>
+        <p class="nav-group">Start here</p>
         <a href="index.html">Overview</a>
         <a href="setup.html">Setup</a>
+        <p class="nav-group">Features</p>
+        <a href="card-optimizer.html">Card optimizer</a>
+        <a href="future-forecast.html">Future / forecast</a>
+        <p class="nav-group">Under the hood</p>
         <a href="architecture.html">Architecture</a>
         <a href="data-model.html">Data model</a>
         <a href="api.html">API reference</a>
@@ -23,41 +28,50 @@
     <main>
       <p class="eyebrow">Environments</p>
       <h1>From sandbox to live institutions</h1>
+      <p class="lede">
+        Build and click around with fake banks first. When you’re ready, swap keys and
+        re-link real institutions — sandbox Items do not carry over.
+      </p>
 
       <section>
         <h2>Develop in sandbox</h2>
         <p>
           Keep <code>PLAID_ENV=sandbox</code> with sandbox secrets. Link test institutions,
-          verify ingest into <code>raw</code>/<code>core</code>/<code>mart</code>, and exercise the UI.
+          verify ingest into <code>raw</code>/<code>core</code>/<code>mart</code>, and exercise
+          Home, Future, and Card optimizer.
         </p>
       </section>
 
       <section>
         <h2>Switch credentials</h2>
-        <ol>
+        <ol class="steps">
           <li>In Plaid Dashboard, copy Development or Production keys (respect your plan’s connection limits).</li>
           <li>Update <code>.env</code>:
             <pre>PLAID_CLIENT_ID=...
 PLAID_SECRET=...
 PLAID_ENV=production   # or development</pre>
           </li>
-          <li>Restart the API (<code>docker compose up</code>).</li>
+          <li>Restart the API (<code>docker compose up</code> or your local Flask process).</li>
           <li><strong>Re-Link</strong> real institutions in the UI. Sandbox Items and access tokens do not transfer.</li>
         </ol>
       </section>
 
-      <section>
-        <h2>What stays the same</h2>
-        <ul>
-          <li>Database migrations and schema</li>
-          <li>Sync pipeline and mart refresh code</li>
-          <li>API routes and frontend Link flow</li>
-        </ul>
-        <p>
-          Optional: wipe sandbox rows before going live, or keep them under the same user for comparison.
-          Production tokens must use a real <code>TOKEN_ENCRYPTION_KEY</code>.
-        </p>
-      </section>
+      <details class="dig">
+        <summary>Dig deeper — what stays the same</summary>
+        <div class="dig-body">
+          <ul>
+            <li>Database migrations and schema (<code>raw</code> / <code>core</code> / <code>mart</code> / <code>forecast</code>)</li>
+            <li>Sync pipeline and mart refresh code</li>
+            <li>API routes and frontend Link flow</li>
+            <li>Card catalog and optimizer math (still local estimates)</li>
+            <li>Forecast assumptions/insertions already saved under your user</li>
+          </ul>
+          <p>
+            Optional: wipe sandbox rows before going live, or keep them under the same user for comparison.
+            Production tokens must use a real <code>TOKEN_ENCRYPTION_KEY</code>.
+          </p>
+        </div>
+      </details>
 
       <section>
         <h2>Connection budget</h2>

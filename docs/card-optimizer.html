@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Card optimizer · Financial Copilot</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="nav">
+      <a class="brand" href="index.html">Financial Copilot</a>
+      <nav>
+        <p class="nav-group">Start here</p>
+        <a href="index.html">Overview</a>
+        <a href="setup.html">Setup</a>
+        <p class="nav-group">Features</p>
+        <a href="card-optimizer.html" class="active">Card optimizer</a>
+        <a href="future-forecast.html">Future / forecast</a>
+        <p class="nav-group">Under the hood</p>
+        <a href="architecture.html">Architecture</a>
+        <a href="data-model.html">Data model</a>
+        <a href="api.html">API reference</a>
+        <a href="sandbox-to-prod.html">Sandbox → prod</a>
+      </nav>
+    </aside>
+    <main>
+      <p class="eyebrow">Feature</p>
+      <h1>Card optimizer</h1>
+      <p class="lede">
+        Answer the question: “Given how I already spend and the cards I already have,
+        which catalog card would add the most value after annual fees?”
+      </p>
+
+      <section>
+        <h2>In one paragraph</h2>
+        <p>
+          The optimizer builds a picture of your monthly spend by category (dining,
+          groceries, travel, etc.), often prefilled from Plaid transactions. You tell
+          it which cards you already hold. It then ranks other cards in a local catalog
+          by estimated ongoing yearly value: category rewards + statement credits −
+          annual fee, with an optional first-year signup-bonus view.
+        </p>
+      </section>
+
+      <section>
+        <h2>How to use it (UI)</h2>
+        <ol class="steps">
+          <li>Link and sync institutions on <strong>Home</strong> so transactions exist.</li>
+          <li>Open the <strong>Card optimizer</strong> tab.</li>
+          <li>Review the prefilled spend amounts — edit anything that looks wrong.</li>
+          <li>Confirm or fix your wallet (linked credit accounts are name-matched when possible).</li>
+          <li>Optionally set FICO range and memberships (Costco, Prime, USAA, Navy Federal).</li>
+          <li>Run the recommendation and walk through positive options (top pick → next).</li>
+        </ol>
+        <div class="callout">
+          <strong>Your wallet and spend edits stay in the browser</strong>
+          (<code>localStorage</code> — they are not written back to Postgres. Refreshing
+          the Plaid spend profile can re-suggest categories; your saved wallet is kept.
+        </div>
+      </section>
+
+      <details class="dig">
+        <summary>Dig deeper — what “value” means</summary>
+        <div class="dig-body">
+          <p>For each candidate card not already in your wallet, the app roughly does:</p>
+          <ol>
+            <li>
+              For every spend category, pick the <em>best</em> card in your current wallet
+              (highest cents-per-dollar at that program’s baseline redemption).
+            </li>
+            <li>
+              Imagine adding the candidate. Recompute the same total. The difference is
+              <strong>incremental monthly rewards value</strong>.
+            </li>
+            <li>
+              Annualize that, add credits you choose to count, subtract the annual fee →
+              <strong>ongoing annual value</strong>.
+            </li>
+            <li>
+              If a signup bonus exists and your projected spend would meet the offer,
+              add it for <strong>first-year value</strong>.
+            </li>
+          </ol>
+          <p>
+            Points are valued at each program’s <em>baseline</em> (usually ~1¢). Some
+            programs show extra “upside” if you redeem via transfer partners (higher
+            cents-per-point) — that upside is informational, not the ranking sort key.
+          </p>
+          <p>
+            Ranking sorts candidates by ongoing annual value (after fee). Only options
+            with positive ongoing value are shown as recommendations.
+          </p>
+        </div>
+      </details>
+
+      <details class="dig">
+        <summary>Dig deeper — spend categories &amp; rent</summary>
+        <div class="dig-body">
+          <p>Spend is entered as monthly averages in buckets such as:</p>
+          <ul>
+            <li>Everyday: dining, groceries, gas, drugstores, transit, entertainment, streaming</li>
+            <li>Travel: either one “travel total” <em>or</em> flights / hotels / rental cars (not both)</li>
+            <li>Online: either one “online shopping” bucket <em>or</em> Amazon vs everything else</li>
+            <li>Catch-all: “Everything else”</li>
+          </ul>
+          <p>
+            Backend prefill maps Plaid personal-finance categories into those buckets
+            using the last N <em>complete</em> calendar months (current partial month
+            excluded). Tiny averages under $1/mo are dropped as noise.
+          </p>
+          <p>
+            Rent is detected separately. By default it is <strong>excluded</strong> from
+            “Everything else” (many people pay rent from checking). You can toggle that
+            in the UI if rent should count toward card spend.
+          </p>
+        </div>
+      </details>
+
+      <details class="dig">
+        <summary>Dig deeper — wallet matching from Plaid</summary>
+        <div class="dig-body">
+          <p>
+            Linked credit accounts are fuzzy-matched to catalog cards by cleaned account
+            name + institution/issuer. Matches include a confidence score so you can
+            accept or override them. This is best-effort — card names from banks are
+            often abbreviated or generic.
+          </p>
+          <p>
+            Membership-gated cards (USAA, Navy Federal, Costco, Amazon Prime) stay
+            hidden unless you opt into that membership.
+          </p>
+        </div>
+      </details>
+
+      <details class="dig">
+        <summary>Dig deeper — the card catalog</summary>
+        <div class="dig-body">
+          <p>
+            There is a shared JSON catalog of consumer cards across major U.S. issuers
+            (dozens of products). Fees, APRs, bonuses, multipliers, and credit values
+            are <strong>estimates for prototyping</strong> — treat recommendations as
+            directional, not advice.
+          </p>
+          <p>Each card carries:</p>
+          <ul>
+            <li>Issuer, name, annual fee, APR range, FICO band, product URL</li>
+            <li>Points program id (Chase UR, Amex MR, cash back, hotel programs, …)</li>
+            <li>Category multipliers (<code>mult_dining</code>, <code>mult_travel</code>, …)</li>
+            <li>Credits / perks with kinds: <code>general</code> (on by default), <code>specialized</code>, <code>perk</code> (off by default)</li>
+            <li>Optional membership gate</li>
+          </ul>
+          <p>
+            The same catalog file is mirrored for backend matching and frontend math.
+            Card ids are 1-based indexes into the <code>cards</code> array — keep both
+            copies in sync if you edit the catalog.
+          </p>
+          <pre>backend/app/data/card_catalog.json
+frontend/src/optimizer/cardCatalog.json</pre>
+        </div>
+      </details>
+
+      <details class="dig">
+        <summary>Dig deeper — where the code lives</summary>
+        <div class="dig-body">
+          <table>
+            <thead><tr><th>Piece</th><th>Role</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><code>frontend/src/CardOptimizerPage.jsx</code></td>
+                <td>UI: wallet, spend, recommendations</td>
+              </tr>
+              <tr>
+                <td><code>frontend/src/optimizer/pointsCalculator.js</code></td>
+                <td>Points, net benefit, ranking</td>
+              </tr>
+              <tr>
+                <td><code>frontend/src/optimizer/spendCategories.js</code></td>
+                <td>Category groups and mutual exclusions</td>
+              </tr>
+              <tr>
+                <td><code>frontend/src/optimizer/rewardsPrograms.js</code></td>
+                <td>Baseline / max cents per point</td>
+              </tr>
+              <tr>
+                <td><code>frontend/src/optimizer/storage.js</code></td>
+                <td>Browser persistence (<code>fc_card_optimizer_v1</code>)</td>
+              </tr>
+              <tr>
+                <td><code>backend/.../spend_profile.py</code></td>
+                <td>Monthly category averages from transactions</td>
+              </tr>
+              <tr>
+                <td><code>backend/.../wallet_match.py</code></td>
+                <td>Name-match credit accounts → catalog ids</td>
+              </tr>
+              <tr>
+                <td><code>backend/.../card_spend_categories.py</code></td>
+                <td>Plaid PFC → optimizer buckets</td>
+              </tr>
+              <tr>
+                <td><code>GET /api/cards/spend-profile</code></td>
+                <td>Prefill payload</td>
+              </tr>
+              <tr>
+                <td><code>GET /api/cards/wallet-suggestions</code></td>
+                <td>Suggested wallet matches</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            Ranking itself runs in the browser. The API only helps prefill spend and
+            suggest which catalog cards you already seem to own.
+          </p>
+        </div>
+      </details>
+    </main>
+  </div>
+</body>
+</html>
