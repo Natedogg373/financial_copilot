@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Local development without Docker Compose
+# Alternative to Docker Compose: run the Flask API against a local Postgres.
+# Assumes macOS Homebrew PostgreSQL 16 (Apple Silicon paths below).
+# Prefer: docker compose up --build  (see README)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -9,6 +11,10 @@ if [[ ! -f "$ROOT/.env" ]]; then
 fi
 
 export PATH="/opt/homebrew/opt/postgresql@16/bin:${PATH}"
+if ! command -v pg_isready >/dev/null 2>&1; then
+  echo "pg_isready not found. Install Homebrew postgresql@16, or use: docker compose up --build"
+  exit 1
+fi
 if ! pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
   echo "Starting PostgreSQL..."
   pg_ctl -D /opt/homebrew/var/postgresql@16 -l /tmp/pg16-financial-copilot.log start || true

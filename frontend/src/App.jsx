@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { usePlaidLink } from 'react-plaid-link'
 import { api } from './api'
 import leafWash from './assets/home-leaf-wash.jpg'
+import BudgetPage from './BudgetPage'
 import CardOptimizerPage from './CardOptimizerPage'
 import FuturePage from './FuturePage'
 import SubscriptionsPage from './SubscriptionsPage'
@@ -160,6 +161,7 @@ function SubscriptionsTab() {
 
 const TABS = [
   { id: 'home', label: 'Home' },
+  { id: 'budget', label: 'Budget' },
   { id: 'future', label: 'Financial future' },
   { id: 'subscriptions', label: 'Subscriptions' },
   { id: 'cards', label: 'Card optimizer' },
@@ -195,6 +197,8 @@ export default function App() {
       </nav>
       {tab === 'home' ? (
         <HomePage onNavigate={setTab} />
+      ) : tab === 'budget' ? (
+        <BudgetPage />
       ) : tab === 'future' ? (
         <FuturePage />
       ) : tab === 'subscriptions' ? (
@@ -360,6 +364,13 @@ function HomePage({ onNavigate }) {
   ]
 
   const exploreItems = [
+    {
+      id: 'budget',
+      label: 'Budget tracker',
+      detail: 'Monthly spend by category vs your goals.',
+      meta: 'This month',
+      tab: 'budget',
+    },
     {
       id: 'future',
       label: 'Financial future',

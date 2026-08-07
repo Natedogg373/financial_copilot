@@ -101,3 +101,26 @@ class RetirementAssumption(db.Model):
         onupdate=func.now(),
         nullable=False,
     )
+
+
+class CategoryBudget(db.Model):
+    """Monthly spend budget goal per forecast category (independent of forecast overrides)."""
+
+    __tablename__ = "category_budgets"
+    __table_args__ = (
+        UniqueConstraint("user_id", "category_key", name="uq_forecast_category_budget"),
+        {"schema": "forecast"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("core.users.id"), nullable=False, index=True
+    )
+    category_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )

@@ -1,8 +1,42 @@
+import logging
+
 from flask import Flask
 from flask_cors import CORS
 
 from app.config import Config
 from app.extensions import db
+
+logger = logging.getLogger(__name__)
+
+_WEAK_SECRET_KEYS = frozenset(
+    {
+        "",
+        "dev-secret-change-me",
+        "change-me-to-a-long-random-string",
+    }
+)
+
+
+def _warn_if_insecure_config(app: Flask) -> None:
+    """Log BYOK / localhost safety reminders; do not block local sandbox boot."""
+    secret = (app.config.get("SECRET_KEY") or "").strip()
+    if secret in _WEAK_SECRET_KEYS:
+        logger.warning(
+            "SECRET_KEY is still the example/default value. Set a long random "
+            "SECRET_KEY in .env before linking real institutions."
+        )
+    if not (app.config.get("TOKEN_ENCRYPTION_KEY") or "").strip():
+        logger.warning(
+            "TOKEN_ENCRYPTION_KEY is empty; Plaid tokens will derive from SECRET_KEY. "
+            "Generate a Fernet key for anything beyond local sandbox."
+        )
+    if not (app.config.get("PLAID_CLIENT_ID") or "").strip() or not (
+        app.config.get("PLAID_SECRET") or ""
+    ).strip():
+        logger.warning(
+            "PLAID_CLIENT_ID / PLAID_SECRET are missing. Add sandbox keys to .env "
+            "(see .env.example). Link-token requests will fail until they are set."
+        )
 
 
 def create_app(config_object: type = Config) -> Flask:
@@ -16,6 +50,7 @@ def create_app(config_object: type = Config) -> Flask:
     )
 
     db.init_app(app)
+    _warn_if_insecure_config(app)
 
     from app.blueprints.health import bp as health_bp
     from app.blueprints.plaid_routes import bp as plaid_bp
@@ -25,6 +60,7 @@ def create_app(config_object: type = Config) -> Flask:
     from app.blueprints.forecast import bp as forecast_bp
     from app.blueprints.cards import bp as cards_bp
     from app.blueprints.recurring import bp as recurring_bp
+    from app.blueprints.budget import bp as budget_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(plaid_bp, url_prefix="/api/plaid")
@@ -34,6 +70,7 @@ def create_app(config_object: type = Config) -> Flask:
     app.register_blueprint(forecast_bp, url_prefix="/api/forecast")
     app.register_blueprint(cards_bp, url_prefix="/api/cards")
     app.register_blueprint(recurring_bp, url_prefix="/api/recurring")
+    app.register_blueprint(budget_bp, url_prefix="/api/budget")
 
     @app.before_request
     def _ensure_user_once():

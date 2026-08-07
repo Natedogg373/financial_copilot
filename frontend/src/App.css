@@ -1616,3 +1616,251 @@ body {
     font-size: 0.85rem;
   }
 }
+
+/* —— Budget tracker —— */
+.budget-page .lede {
+  max-width: 40rem;
+  color: var(--muted);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.budget-month-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.5rem 0 1.25rem;
+}
+
+.budget-month-nav strong {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 400;
+  color: var(--moss);
+}
+
+.budget-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1.75rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.budget-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.budget-summary strong {
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.budget-over-text {
+  color: var(--danger);
+}
+
+.budget-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.budget-row {
+  padding: 1.1rem 1.15rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.budget-row.over {
+  border-color: rgba(196, 92, 74, 0.35);
+}
+
+.budget-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem 1.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.budget-row-title h3 {
+  margin: 0 0 0.2rem;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 1.35rem;
+  color: var(--moss);
+}
+
+.budget-row-title .meta {
+  margin: 0;
+}
+
+.budget-goal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 10rem;
+}
+
+.budget-goal-field > span:first-child {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.budget-goal-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.budget-goal-prefix {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.budget-goal-input {
+  width: 5.5rem;
+  text-align: right;
+}
+
+.budget-reset {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+.budget-goal-hint {
+  font-size: 0.78rem;
+}
+
+.budget-bar-wrap {
+  position: relative;
+  width: 100%;
+  margin-top: 0.15rem;
+}
+
+.budget-goal-marker {
+  position: absolute;
+  top: -0.15rem;
+  transform: translateX(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.budget-goal-marker span {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--moss);
+  background: rgba(246, 248, 245, 0.92);
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+}
+
+.budget-goal-marker.over span {
+  color: var(--danger);
+}
+
+.budget-vendor-legend {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+}
+
+.budget-vendor-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  max-width: 100%;
+}
+
+.budget-legend-swatch {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.budget-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 12rem;
+  color: var(--ink);
+}
+
+.budget-legend-amt {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.budget-empty-vendors {
+  margin: 0.25rem 0 0;
+}
+
+.budget-tooltip {
+  background: #1c2a24;
+  color: #f6f8f5;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  min-width: 9rem;
+  box-shadow: 0 8px 24px rgba(28, 42, 36, 0.18);
+}
+
+.budget-tooltip-row,
+.budget-tooltip-total {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.4rem 0.55rem;
+  align-items: center;
+}
+
+.budget-tooltip-row + .budget-tooltip-row {
+  margin-top: 0.25rem;
+}
+
+.budget-tooltip-total {
+  margin-top: 0.4rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(246, 248, 245, 0.2);
+  grid-template-columns: 1fr auto;
+}
+
+.budget-tooltip-swatch {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+}
+
+@media (max-width: 720px) {
+  .budget-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .budget-row-head {
+    flex-direction: column;
+  }
+
+  .budget-goal-field {
+    width: 100%;
+  }
+}

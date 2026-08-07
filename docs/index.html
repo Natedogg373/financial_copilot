@@ -144,12 +144,16 @@
 
       <section>
         <h2>Quick start (shortest path)</h2>
+        <p>
+          Localhost / BYOK only — the API has no login. Prefer Docker for Postgres + API.
+          Details: <a href="setup.html">Setup</a>.
+        </p>
         <ol class="steps">
-          <li>Copy <code>.env.example</code> → <code>.env</code> and add Plaid sandbox keys.</li>
-          <li>Generate <code>TOKEN_ENCRYPTION_KEY</code> (see <a href="setup.html">Setup</a>).</li>
-          <li>Start Postgres + API (<code>docker compose up --build</code> or <code>./scripts/dev-api.sh</code>).</li>
+          <li>Copy <code>.env.example</code> → <code>.env</code> and add your Plaid sandbox keys.</li>
+          <li>Set <code>SECRET_KEY</code> and generate <code>TOKEN_ENCRYPTION_KEY</code> (see <a href="setup.html">Setup</a>).</li>
+          <li><code>docker compose up --build</code> → API on http://localhost:5001</li>
           <li><code>cd frontend && npm install && npm run dev</code> → open http://localhost:5173</li>
-          <li>Connect a sandbox institution (<code>user_good</code> / <code>pass_good</code>), sync, then try Future and Card optimizer.</li>
+          <li>Connect a sandbox institution (<code>user_good</code> / <code>pass_good</code>), sync, then try Future, Subscriptions, and Card optimizer.</li>
         </ol>
       </section>
     </main>

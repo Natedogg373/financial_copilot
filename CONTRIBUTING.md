@@ -1,0 +1,19 @@
+# Contributing
+
+Thanks for considering a contribution. This project is a **local BYOK** (bring your own Plaid keys) personal finance app.
+
+## Before you open a PR
+
+- Never commit `.env`, API keys, access tokens, or real bank data
+- Prefer changes that keep the Docker Compose path working
+- If you add an environment variable, update `.env.example` and the setup docs
+- If you change the database schema, add an Alembic migration (do not edit old migrations in place once they may exist on others' machines)
+- If you change API routes, note the break in `CHANGELOG.md` under `[Unreleased]`
+
+## Local setup
+
+Follow the [README](README.md) Docker-first quick start, then open [`docs/index.html`](docs/index.html).
+
+## Scope
+
+This app is intentionally single-user and unauthenticated for localhost. Multi-tenant auth / hosted SaaS is out of scope unless discussed first.

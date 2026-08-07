@@ -29,9 +29,18 @@
       <p class="eyebrow">Setup</p>
       <h1>Local environment</h1>
       <p class="lede">
-        Goal: Postgres running, Flask answering on port 5001, React UI on 5173, Plaid
+        Goal: Postgres + Flask on port 5001 via Docker, React UI on 5173, your Plaid
         sandbox keys in <code>.env</code>.
       </p>
+
+      <section>
+        <h2>Before you start</h2>
+        <ul>
+          <li><strong>Localhost only</strong> — the API has no login. Do not expose it publicly.</li>
+          <li><strong>BYOK</strong> — use your own Plaid client id/secret from the Dashboard.</li>
+          <li><strong>Docker Desktop</strong> — preferred path for Postgres + API on any OS.</li>
+        </ul>
+      </section>
 
       <section>
         <h2>1. Environment file</h2>
@@ -40,6 +49,7 @@
         <ul>
           <li><code>PLAID_CLIENT_ID</code> / <code>PLAID_SECRET</code> from the Plaid Dashboard (Sandbox)</li>
           <li><code>PLAID_ENV=sandbox</code></li>
+          <li><code>SECRET_KEY</code> — any long random string (replace the example value)</li>
           <li><code>TOKEN_ENCRYPTION_KEY</code> — generate with:</li>
         </ul>
         <pre>python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"</pre>
@@ -47,7 +57,7 @@
       </section>
 
       <section>
-        <h2>2. Start database + API</h2>
+        <h2>2. Start database + API (Docker)</h2>
         <pre>docker compose up --build</pre>
         <p>
           Postgres listens on <code>localhost:5432</code>. The API runs on
@@ -57,10 +67,6 @@
         <p>
           Documentation lives as static HTML under <code>docs/</code> — open
           <code>docs/index.html</code> in a browser. It is not served by the app.
-        </p>
-        <p>
-          Without Docker, use local Postgres and <code>./scripts/dev-api.sh</code>
-          (see the repo README).
         </p>
       </section>
 
@@ -72,22 +78,12 @@ npm run dev</pre>
         <p>Open <code>http://localhost:5173</code>. Vite proxies <code>/api</code> to the Flask API.</p>
       </section>
 
-      <details class="dig">
-        <summary>Dig deeper — backend without Docker</summary>
-        <div class="dig-body">
-          <pre>cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-# ensure DATABASE_URL points at a running Postgres
-alembic upgrade head
-flask --app wsgi:app run --port 5001</pre>
-        </div>
-      </details>
-
       <section>
         <h2>4. Smoke-test the tabs</h2>
         <ol class="steps">
+          <li>
+            Confirm <code>curl -s http://localhost:5001/api/health</code> succeeds.
+          </li>
           <li>
             <strong>Home</strong> — Connect institution with Plaid sandbox
             (<code>user_good</code> / <code>pass_good</code>). Sync should populate accounts and transactions.
@@ -103,6 +99,28 @@ flask --app wsgi:app run --port 5001</pre>
           </li>
         </ol>
       </section>
+
+      <details class="dig">
+        <summary>Dig deeper — API without Docker (macOS Homebrew)</summary>
+        <div class="dig-body">
+          <p>
+            Use this only if you already run Postgres locally. The helper script assumes
+            Homebrew PostgreSQL 16 paths on Apple Silicon.
+          </p>
+          <pre>createuser -h localhost copilot || true
+createdb -h localhost -O copilot financial_copilot || true
+psql -h localhost -d postgres -c "ALTER USER copilot WITH PASSWORD 'copilot';" || true
+./scripts/dev-api.sh</pre>
+          <p>Or manually:</p>
+          <pre>cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+# ensure DATABASE_URL points at a running Postgres
+alembic upgrade head
+flask --app wsgi:app run --port 5001</pre>
+        </div>
+      </details>
     </main>
   </div>
 </body>

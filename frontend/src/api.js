@@ -53,4 +53,12 @@ export const api = {
     request(`/api/cards/spend-profile?months=${months}`),
   cardsWalletSuggestions: () => request('/api/cards/wallet-suggestions'),
   listRecurring: () => request('/api/recurring'),
+  budgetMonthly: (yearMonth) =>
+    request(
+      yearMonth
+        ? `/api/budget/monthly?year_month=${encodeURIComponent(yearMonth)}`
+        : '/api/budget/monthly',
+    ),
+  updateBudgetGoal: (body) =>
+    request('/api/budget/goals', { method: 'PUT', body: JSON.stringify(body) }),
 }
