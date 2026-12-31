@@ -11,7 +11,7 @@ Start in **Plaid sandbox**, then flip env vars when you are ready to link real i
 
 ## Important
 
-- **Localhost only.** The API has **no authentication**. Do not expose it to the internet or a shared network.
+- **Auth model.** Local docker-compose has **no login** (localhost only). For a self-hosted Coolify deploy, set `APP_PASSWORD` so a shared password gate protects the SPA and API (see below). Still prefer a private tailnet; this is not multi-user auth.
 - **Your keys.** Each person runs their own copy and supplies their own Plaid credentials in `.env`.
 - **Not financial advice.** Forecasts and card rankings are estimates for personal experimentation. This project is not affiliated with Plaid, banks, or card issuers.
 
@@ -101,14 +101,42 @@ psql -h localhost -d postgres -c "ALTER USER copilot WITH PASSWORD 'copilot';" |
 
 Then run the frontend as above. Prefer Docker if you are not already set up with local Postgres.
 
+## Self-hosted (Coolify) deploy
+
+One production container serves the built React SPA and the Flask API on a single port (default **3007**). On start it runs `alembic upgrade head` against `DATABASE_URL`, then gunicorn.
+
+1. Point Coolify at this repo’s root `Dockerfile` (or build `docker build -t financial-copilot .`).
+2. Attach a Postgres service and set env vars (**names only — never commit values**):
+
+| Variable | Notes |
+|----------|--------|
+| `DATABASE_URL` | SQLAlchemy URL (`postgresql+psycopg://…`) |
+| `SECRET_KEY` | Long random string (signs the session cookie) |
+| `TOKEN_ENCRYPTION_KEY` | Fernet key for Plaid tokens at rest |
+| `PLAID_CLIENT_ID` / `PLAID_SECRET` / `PLAID_ENV` | BYOK Plaid credentials |
+| `PLAID_PRODUCTS` / `PLAID_OPTIONAL_PRODUCTS` / `PLAID_COUNTRY_CODES` | Optional overrides |
+| `PLAID_REDIRECT_URI` / `PLAID_TRANSACTIONS_DAYS_REQUESTED` | Optional |
+| `FRONTEND_ORIGIN` | Public app origin (same-origin SPA; set to your Coolify URL) |
+| `APP_PASSWORD` | Shared password gate (recommended on any non-localhost host) |
+| `PORT` | Listen port (default `3007`; Coolify may inject this) |
+| `DEFAULT_USER_ID` / `DEFAULT_USER_EMAIL` | Single-user bootstrap |
+| `PROXY_FIX_X_*` | Optional ProxyFix hop counts (defaults are fine behind Coolify) |
+
+3. Publish only on your tailnet (or equivalent private network). Health check: `GET /health` (no auth; includes `database` status).
+4. Open the app URL → `/login` when `APP_PASSWORD` is set → SPA at `/` with `/api/*` same-origin.
+
+Local `docker compose` + Vite proxy is unchanged: leave `APP_PASSWORD` empty.
+
 ## Project layout
 
 | Path | Purpose |
 |------|---------|
 | `backend/` | Flask app, Plaid client, ingest + marts + forecast + cards, Alembic |
 | `frontend/` | Vite + React + Plaid Link |
+| `Dockerfile` | Production single-container image (SPA + API) |
+| `docker/` | Container entrypoint (migrations then gunicorn) |
 | `docs/` | Living HTML documentation |
-| `docker-compose.yml` | Postgres 16 + API |
+| `docker-compose.yml` | Postgres 16 + API (local dev) |
 
 ## API surface (summary)
 

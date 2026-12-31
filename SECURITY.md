@@ -1,10 +1,12 @@
 # Security
 
-## Local single-user only
+## Local single-user / self-hosted
 
-This app is designed to run on **your machine** (`localhost`). The API has **no authentication**: any process that can reach it can read and mutate your financial data under the default user.
+Local docker-compose is designed for **your machine** (`localhost`) with **no login**: any process that can reach the API can read and mutate data under the default user.
 
-**Do not** expose the API or Postgres to the public internet, a shared LAN, or a cloud host without adding real auth and hardening first.
+For a **self-hosted** single-container deploy (e.g. Coolify on a private tailnet), set `APP_PASSWORD` so a shared password gate protects the SPA, static assets, and `/api/*`. `GET /health` stays open for probes. This is a **shared password**, not per-user accounts — still keep the instance off the public internet when you can.
+
+**Do not** expose Postgres publicly. Prefer private networking even when `APP_PASSWORD` is set.
 
 ## Secrets
 
@@ -13,8 +15,9 @@ Keep these out of git and issue trackers:
 | Variable | Purpose |
 |----------|---------|
 | `PLAID_CLIENT_ID` / `PLAID_SECRET` | Plaid API credentials (bring your own) |
-| `SECRET_KEY` | Flask signing / fallback crypto material |
+| `SECRET_KEY` | Flask signing / session cookies / fallback crypto |
 | `TOKEN_ENCRYPTION_KEY` | Fernet key for Plaid access tokens at rest |
+| `APP_PASSWORD` | Optional shared password for self-hosted gate |
 | `POSTGRES_PASSWORD` / `DATABASE_URL` | Database credentials |
 
 `.env` is gitignored. Copy from `.env.example` and fill in locally.

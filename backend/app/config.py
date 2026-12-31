@@ -23,6 +23,20 @@ class Config:
     DEFAULT_USER_EMAIL = os.getenv("DEFAULT_USER_EMAIL", "me@localhost")
     FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 
+    # Optional shared password for self-hosted single-container deploys.
+    # When unset/empty, the API stays open (local docker-compose / Vite proxy).
+    APP_PASSWORD = os.getenv("APP_PASSWORD", "")
+
+    # Built SPA directory for production image; empty disables SPA serving.
+    STATIC_FOLDER = os.getenv("STATIC_FOLDER", "")
+
+    # Trust Coolify / reverse-proxy headers (X-Forwarded-For/Proto/Host).
+    PROXY_FIX_X_FOR = int(os.getenv("PROXY_FIX_X_FOR", "1"))
+    PROXY_FIX_X_PROTO = int(os.getenv("PROXY_FIX_X_PROTO", "1"))
+    PROXY_FIX_X_HOST = int(os.getenv("PROXY_FIX_X_HOST", "1"))
+    PROXY_FIX_X_PREFIX = int(os.getenv("PROXY_FIX_X_PREFIX", "1"))
+    PROXY_FIX_X_PORT = int(os.getenv("PROXY_FIX_X_PORT", "1"))
+
     PLAID_CLIENT_ID = os.getenv("PLAID_CLIENT_ID", "")
     PLAID_SECRET = os.getenv("PLAID_SECRET", "")
     PLAID_ENV = os.getenv("PLAID_ENV", "sandbox")
