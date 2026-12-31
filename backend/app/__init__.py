@@ -2,6 +2,7 @@ import logging
 
 from flask import Flask
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import Config
 from app.extensions import db
@@ -37,11 +38,25 @@ def _warn_if_insecure_config(app: Flask) -> None:
             "PLAID_CLIENT_ID / PLAID_SECRET are missing. Add sandbox keys to .env "
             "(see .env.example). Link-token requests will fail until they are set."
         )
+    if (app.config.get("APP_PASSWORD") or "").strip() and secret in _WEAK_SECRET_KEYS:
+        logger.warning(
+            "APP_PASSWORD is set but SECRET_KEY is still weak. Session cookies "
+            "are signed with SECRET_KEY — set a strong SECRET_KEY for self-hosting."
+        )
 
 
 def create_app(config_object: type = Config) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_object)
+
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=app.config.get("PROXY_FIX_X_FOR", 1),
+        x_proto=app.config.get("PROXY_FIX_X_PROTO", 1),
+        x_host=app.config.get("PROXY_FIX_X_HOST", 1),
+        x_port=app.config.get("PROXY_FIX_X_PORT", 1),
+        x_prefix=app.config.get("PROXY_FIX_X_PREFIX", 1),
+    )
 
     CORS(
         app,
@@ -52,6 +67,7 @@ def create_app(config_object: type = Config) -> Flask:
     db.init_app(app)
     _warn_if_insecure_config(app)
 
+    from app.auth_gate import init_password_gate
     from app.blueprints.health import bp as health_bp
     from app.blueprints.plaid_routes import bp as plaid_bp
     from app.blueprints.sync_routes import bp as sync_bp
@@ -61,6 +77,10 @@ def create_app(config_object: type = Config) -> Flask:
     from app.blueprints.cards import bp as cards_bp
     from app.blueprints.recurring import bp as recurring_bp
     from app.blueprints.budget import bp as budget_bp
+    from app.spa import init_spa
+
+    # Password gate before API blueprints so before_request hooks register early.
+    init_password_gate(app)
 
     app.register_blueprint(health_bp)
     app.register_blueprint(plaid_bp, url_prefix="/api/plaid")
@@ -71,6 +91,9 @@ def create_app(config_object: type = Config) -> Flask:
     app.register_blueprint(cards_bp, url_prefix="/api/cards")
     app.register_blueprint(recurring_bp, url_prefix="/api/recurring")
     app.register_blueprint(budget_bp, url_prefix="/api/budget")
+
+    # SPA catch-all last so /api/* and auth routes win.
+    init_spa(app)
 
     @app.before_request
     def _ensure_user_once():
