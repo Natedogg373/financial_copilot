@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { usePlaidLink } from 'react-plaid-link'
 import { api, formatClientError } from './api'
 import leafWash from './assets/home-leaf-wash.jpg'
+import AppNav from './AppNav'
 import BudgetPage from './BudgetPage'
 import CardOptimizerPage from './CardOptimizerPage'
 import FuturePage from './FuturePage'
@@ -247,42 +248,12 @@ function SubscriptionsTab() {
   )
 }
 
-const TABS = [
-  { id: 'home', label: 'Home' },
-  { id: 'budget', label: 'Budget' },
-  { id: 'future', label: 'Financial future' },
-  { id: 'subscriptions', label: 'Subscriptions' },
-  { id: 'cards', label: 'Card optimizer' },
-]
-
 export default function App() {
   const [tab, setTab] = useState('home')
 
   return (
     <div className={`shell ${tab === 'home' ? 'shell-home' : ''}`}>
-      <nav className="topnav">
-        <span className="topnav-brand">
-          <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M12.2 2.4c.4 2.8-.2 5.2-1.6 7.2 2.1-.5 4-.2 5.6 1.1-1.8 2.6-4.4 4.2-7.4 4.6.6 2.2.4 4.2-.4 6.1-3.1-2.1-4.8-5.4-4.6-9.1.2-3.2 1.8-6.1 4.4-8.2 1.2-.9 2.6-1.5 4-1.7z"
-            />
-          </svg>
-          Financial Copilot
-        </span>
-        <div className="topnav-tabs">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`topnav-tab ${tab === t.id ? 'active' : ''}`}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <AppNav current={tab} onNavigate={setTab} />
       {tab === 'home' ? (
         <HomePage onNavigate={setTab} />
       ) : tab === 'budget' ? (
