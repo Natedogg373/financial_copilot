@@ -113,7 +113,7 @@ def home_section(account: Account) -> str:
 
 
 def is_counted(account: Account) -> bool:
-    """Whether this account contributes to live net worth and pies.
+    """Whether this account contributes to live net worth and Home breakdowns.
 
     Spend analysis (budget, forecast category history, spending marts) uses
     ``is_hidden_or_unconfirmed_duplicate`` instead so soft-disconnected
