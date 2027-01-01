@@ -13,15 +13,20 @@ from alembic.runtime.migration import MigrationContext
 
 from app.extensions import db
 from app.models.tax import TaxDocument
-from app.services.tax import bargain_element, document_readiness, federal_deadline
+from app.services.tax import (
+    bargain_element,
+    document_readiness,
+    federal_deadline,
+    is_prep_layout,
+)
 
 
 SYNTHETIC_PDF = b"%PDF-1.4\n%synthetic-fixture\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
 
-def _load_revision():
-    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "009_tax_schema.py"
-    spec = importlib.util.spec_from_file_location("rev_009_tax_schema", path)
+def _load_revision(filename: str, module_name: str):
+    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / filename
+    spec = importlib.util.spec_from_file_location(module_name, path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
@@ -38,7 +43,8 @@ def test_bargain_element():
 
 
 def test_tax_migration_upgrade_downgrade(tmp_path):
-    rev = _load_revision()
+    rev = _load_revision("009_tax_schema.py", "rev_009_tax_schema")
+    polish = _load_revision("010_tax_polish.py", "rev_010_tax_polish")
     engine = create_engine(f"sqlite:///{tmp_path}/taxmig.db")
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY)"))
@@ -48,6 +54,16 @@ def test_tax_migration_upgrade_downgrade(tmp_path):
             tables = inspect(conn).get_table_names()
             for name in ("tax_years", "tax_documents", "tax_items", "tax_iso_exercises"):
                 assert name in tables
+            polish.upgrade()
+            year_cols = {c["name"] for c in inspect(conn).get_columns("tax_years")}
+            doc_cols = {c["name"] for c in inspect(conn).get_columns("tax_documents")}
+            assert "refund_or_owed_confirmed" in year_cols
+            assert "kind" in doc_cols
+            polish.downgrade()
+            year_cols = {c["name"] for c in inspect(conn).get_columns("tax_years")}
+            doc_cols = {c["name"] for c in inspect(conn).get_columns("tax_documents")}
+            assert "refund_or_owed_confirmed" not in year_cols
+            assert "kind" not in doc_cols
             rev.downgrade()
             tables_after = inspect(conn).get_table_names()
             for name in ("tax_years", "tax_documents", "tax_items", "tax_iso_exercises"):
@@ -143,6 +159,9 @@ def test_create_year_document_item_exercise_and_readiness(db_client):
     assert body["bargain_element_total"] == pytest.approx(315.0)
     assert body["questions"][0]["title"].startswith("Confirm HSA")
     assert body["deadline"] == "2027-04-15"
+    assert body["year"]["refund_or_owed_confirmed"] is True
+    assert body["documents"][0]["kind"] == "form"
+    assert body["resolved"] == []
 
     overview = db_client.get("/api/tax/overview").get_json()
     assert overview["prep_year"] == 2026
@@ -219,13 +238,148 @@ def test_upload_rejects_oversize(db_client, monkeypatch):
 def test_readiness_helper_counts(db_app):
     with db_app.app_context():
         docs = [
-            TaxDocument(status="received"),
-            TaxDocument(status="expected"),
-            TaxDocument(status="available_in_portal"),
-            TaxDocument(status="not_needed"),
+            TaxDocument(status="received", kind="form"),
+            TaxDocument(status="expected", kind="form"),
+            TaxDocument(status="available_in_portal", kind="form"),
+            TaxDocument(status="not_needed", kind="form"),
+            TaxDocument(status="received", kind="supporting"),
+            TaxDocument(status="received", kind="filing_confirmation"),
         ]
         ready = document_readiness(docs)
         assert ready == {"in_hand": 1, "expected": 3, "missing": 2, "total": 4}
+
+
+def test_is_prep_layout_current_year_and_latest_preparing():
+    today = date(2027, 1, 1)
+    years = [2024, 2025, 2026]
+    assert is_prep_layout(2026, "unknown", years, today)
+    assert is_prep_layout(2026, "preparing", years, today)
+    assert is_prep_layout(2026, "not_tracked", years, today)
+    assert not is_prep_layout(2026, "filed", years, today)
+    assert not is_prep_layout(2025, "unknown", years, today)
+    assert not is_prep_layout(2025, "preparing", years, today)
+    assert is_prep_layout(2025, "preparing", [2024, 2025], today)
+
+
+def test_unknown_status_and_older_years_use_archive_layout(db_client, monkeypatch):
+    monkeypatch.setattr("app.services.tax.default_prep_year", lambda today=None: 2026)
+    _seed_year(db_client, 2026, status="preparing")
+    unknown = db_client.put("/api/tax/years/2025", json={"status": "not_tracked"})
+    assert unknown.status_code == 200
+    assert unknown.get_json()["year"]["status"] == "unknown"
+
+    current = db_client.get("/api/tax/years/2026").get_json()
+    prior = db_client.get("/api/tax/years/2025").get_json()
+    assert current["is_prep_year"] is True
+    assert prior["is_prep_year"] is False
+    overview = db_client.get("/api/tax/overview").get_json()
+    assert overview["prep_year"] == 2026
+    by_year = {row["year"]: row for row in overview["years"]}
+    assert by_year[2026]["is_prep_year"] is True
+    assert by_year[2025]["is_prep_year"] is False
+
+
+def test_resolved_items_are_split_from_matters(db_client):
+    _seed_year(db_client, 2026)
+    open_item = db_client.post(
+        "/api/tax/years/2026/items",
+        json={"kind": "issue", "title": "Open flag", "severity": "watch"},
+    )
+    resolved = db_client.post(
+        "/api/tax/years/2026/items",
+        json={
+            "kind": "action",
+            "title": "Already handled",
+            "severity": "info",
+            "status": "resolved",
+        },
+    )
+    assert open_item.status_code == 201
+    assert resolved.status_code == 201
+    body = db_client.get("/api/tax/years/2026").get_json()
+    assert [i["title"] for i in body["matters"]] == ["Open flag"]
+    assert [i["title"] for i in body["resolved"]] == ["Already handled"]
+
+
+def test_supporting_and_filing_confirmation_excluded_from_readiness(db_client):
+    _seed_year(db_client, 2026)
+    form = db_client.post(
+        "/api/tax/years/2026/documents",
+        json={"form_type": "W-2", "issuer": "Example Corp", "status": "expected"},
+    )
+    supporting = db_client.post(
+        "/api/tax/years/2026/documents",
+        json={
+            "form_type": "Offer letter",
+            "issuer": "Example Corp",
+            "is_supporting": True,
+            "status": "received",
+        },
+    )
+    confirmation = db_client.post(
+        "/api/tax/years/2026/documents",
+        json={
+            "form_type": "IRS acceptance",
+            "kind": "filing_confirmation",
+            "status": "received",
+        },
+    )
+    assert form.status_code == 201
+    assert supporting.status_code == 201
+    assert confirmation.status_code == 201
+    assert supporting.get_json()["document"]["kind"] == "supporting"
+    assert supporting.get_json()["document"]["is_supporting"] is True
+    assert confirmation.get_json()["document"]["kind"] == "filing_confirmation"
+    body = db_client.get("/api/tax/years/2026").get_json()
+    assert body["readiness"] == {"in_hand": 0, "expected": 1, "missing": 1, "total": 1}
+    assert [d["kind"] for d in body["documents_by_kind"]["supporting"]] == ["supporting"]
+    assert [d["kind"] for d in body["documents_by_kind"]["filing_confirmation"]] == [
+        "filing_confirmation"
+    ]
+
+
+def test_document_multipart_without_file_accepts_form_fields(db_client):
+    _seed_year(db_client, 2026)
+    created = db_client.post(
+        "/api/tax/years/2026/documents",
+        data={
+            "form_type": "W-2",
+            "issuer": "Example Corp",
+            "kind": "form",
+            "status": "expected",
+        },
+        content_type="multipart/form-data",
+    )
+    assert created.status_code == 201, created.get_json()
+    doc = created.get_json()["document"]
+    assert doc["form_type"] == "W-2"
+    assert doc["issuer"] == "Example Corp"
+    assert doc["kind"] == "form"
+
+    patched = db_client.patch(
+        f"/api/tax/documents/{doc['id']}",
+        data={"kind": "supporting", "is_supporting": "true"},
+        content_type="multipart/form-data",
+    )
+    assert patched.status_code == 200, patched.get_json()
+    assert patched.get_json()["document"]["kind"] == "supporting"
+
+
+def test_refund_or_owed_unconfirmed_flag(db_client):
+    year = _seed_year(
+        db_client,
+        2025,
+        status="accepted",
+        refund_or_owed=1200,
+        refund_or_owed_confirmed=False,
+    )
+    assert year["refund_or_owed"] == pytest.approx(1200)
+    assert year["refund_or_owed_confirmed"] is False
+    body = db_client.get("/api/tax/years/2025").get_json()
+    assert body["year"]["refund_or_owed_confirmed"] is False
+    overview = db_client.get("/api/tax/overview").get_json()
+    row = next(r for r in overview["years"] if r["year"] == 2025)
+    assert row["refund_or_owed_confirmed"] is False
 
 
 def test_tax_endpoints_require_auth(app_factory):

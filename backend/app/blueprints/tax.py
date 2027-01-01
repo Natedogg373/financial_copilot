@@ -42,7 +42,8 @@ def _owned_exercise(ex_id: int, user_id: int) -> TaxIsoExercise | None:
 
 
 def _body() -> dict:
-    if request.files:
+    # Multipart/form-data with only fields (no file part) must still read request.form.
+    if request.form or request.files:
         form = {k: v for k, v in request.form.items()}
         amounts = form.get("key_amounts")
         if amounts:

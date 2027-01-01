@@ -2937,6 +2937,40 @@ body {
   max-width: 28rem;
 }
 
+.tax-collapsed {
+  margin-top: 1rem;
+}
+
+.tax-collapsed-head {
+  width: 100%;
+  padding: 0.35rem 0;
+  align-items: center;
+}
+
+.tax-collapsed-head h3 {
+  margin: 0;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tax-collapsed-head h3 .meta {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.tax-resolved {
+  margin-top: 0.35rem;
+}
+
+.tax-likely {
+  font-style: italic;
+  color: var(--muted);
+}
+
 @media (max-width: 720px) {
   .tax-header-card {
     flex-direction: column;
