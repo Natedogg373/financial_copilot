@@ -227,15 +227,24 @@ def init_password_gate(app: Flask) -> None:
 
     @bp.post("/login")
     def login_submit():
-        next_url = _safe_next_url(request.form.get("next") or request.args.get("next"))
-        provided = request.form.get("password") or ""
+        json_body = request.get_json(silent=True) if request.is_json else None
+        if json_body is not None:
+            next_url = _safe_next_url(json_body.get("next"))
+            provided = str(json_body.get("password") or "")
+        else:
+            next_url = _safe_next_url(request.form.get("next") or request.args.get("next"))
+            provided = request.form.get("password") or ""
         if password_matches(provided, app.config["APP_PASSWORD"]):
             session.clear()
             session.permanent = True
             session["authenticated"] = True
             # Rotate session cookie value
             session["nonce"] = secrets.token_hex(16)
+            if json_body is not None:
+                return jsonify({"ok": True})
             return redirect(next_url)
+        if json_body is not None:
+            return jsonify({"error": "Incorrect password."}), 401
         return (
             render_template_string(
                 _LOGIN_HTML,

@@ -54,6 +54,7 @@ def run_migrations_online() -> None:
         connection.execute(text("CREATE SCHEMA IF NOT EXISTS core"))
         connection.execute(text("CREATE SCHEMA IF NOT EXISTS mart"))
         connection.execute(text("CREATE SCHEMA IF NOT EXISTS forecast"))
+        connection.execute(text("CREATE SCHEMA IF NOT EXISTS tax"))
         connection.commit()
 
         context.configure(

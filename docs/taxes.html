@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taxes · Financial Copilot</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="nav">
+      <a class="brand" href="index.html">Financial Copilot</a>
+      <nav>
+        <p class="nav-group">Start here</p>
+        <a href="index.html">Overview</a>
+        <a href="setup.html">Setup</a>
+        <p class="nav-group">Features</p>
+        <a href="card-optimizer.html">Card optimizer</a>
+        <a href="future-forecast.html">Future / forecast</a>
+        <a href="taxes.html" class="active">Taxes</a>
+        <p class="nav-group">Under the hood</p>
+        <a href="architecture.html">Architecture</a>
+        <a href="data-model.html">Data model</a>
+        <a href="api.html">API reference</a>
+        <a href="sandbox-to-prod.html">Sandbox → prod</a>
+      </nav>
+    </aside>
+    <main>
+      <p class="eyebrow">Feature</p>
+      <h1>Taxes</h1>
+      <p class="lede">
+        Prep the upcoming filing year, then keep prior years as a quiet, downloadable
+        archive. The UI is read-first. The assistant writes rows and files through
+        the API (or SQL) behind the app-password session.
+      </p>
+
+      <section>
+        <h2>In one paragraph</h2>
+        <p>
+          Open <strong>Taxes</strong> to see the current prep year (today: tax year
+          2026, due April 15, 2027): a countdown, a “forms in” meter, a checklist
+          grouped by waiting / portal / in hand, expandable “what matters” cards
+          (ISO/AMT table when exercises exist), and a short open-questions list.
+          Prior years show a compact filed/accepted/refund summary plus downloads.
+          <strong>Archive</strong> lists every year as a timeline with a missing-docs mark.
+        </p>
+      </section>
+
+      <div class="callout">
+        <strong>Public repo:</strong> never commit real returns, W-2s, or taxpayer
+        amounts. Examples below and in tests use synthetic “Example Corp” data.
+      </div>
+
+      <section>
+        <h2>Populate via HTTP</h2>
+        <p>
+          When <code>APP_PASSWORD</code> is set, log in first and reuse the
+          <code>fc_session</code> cookie. Local compose with an empty password skips
+          the login step.
+        </p>
+        <pre>BASE=http://localhost:5001
+COOKIE=/tmp/fc_session.txt
+
+# Session (skip if APP_PASSWORD is empty)
+curl -sS -c "$COOKIE" -b "$COOKIE" -X POST "$BASE/login" \
+  -H 'Content-Type: application/json' \
+  -d '{"password":"YOUR_APP_PASSWORD"}'
+
+# Create / update a year
+curl -sS -c "$COOKIE" -b "$COOKIE" -X PUT "$BASE/api/tax/years/2026" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "status": "preparing",
+    "filing_method": "FreeTaxUSA",
+    "states": ["CA"],
+    "notes": "Synthetic example year"
+  }'
+
+# Document with file upload (multipart)
+echo '%PDF-1.4 synthetic' > /tmp/example-w2.pdf
+curl -sS -c "$COOKIE" -b "$COOKIE" -X POST "$BASE/api/tax/years/2026/documents" \
+  -F 'form_type=W-2' \
+  -F 'issuer=Example Corp' \
+  -F 'status=received' \
+  -F 'expected_by=2027-01-31' \
+  -F 'key_amounts={"wages":80000,"federal_withholding":12000}' \
+  -F 'file=@/tmp/example-w2.pdf;type=application/pdf'
+
+# Item (issue / action / question / carryover)
+curl -sS -c "$COOKIE" -b "$COOKIE" -X POST "$BASE/api/tax/years/2026/items" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "kind": "issue",
+    "title": "ISO exercise AMT exposure",
+    "detail": "Bargain element from grant EX-1. Confirm with 3921.",
+    "severity": "important",
+    "status": "open",
+    "amount": 315
+  }'
+
+# ISO exercise (bargain element is computed: (FMV − strike) × shares)
+curl -sS -c "$COOKIE" -b "$COOKIE" -X POST "$BASE/api/tax/years/2026/exercises" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "exercised_on": "2026-06-15",
+    "grant": "EX-1",
+    "shares": 100,
+    "strike": 1.10,
+    "fmv": 4.25
+  }'</pre>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

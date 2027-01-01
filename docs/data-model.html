@@ -18,6 +18,7 @@
         <p class="nav-group">Features</p>
         <a href="card-optimizer.html">Card optimizer</a>
         <a href="future-forecast.html">Future / forecast</a>
+        <a href="taxes.html">Taxes</a>
         <p class="nav-group">Under the hood</p>
         <a href="architecture.html">Architecture</a>
         <a href="data-model.html" class="active">Data model</a>
@@ -27,9 +28,9 @@
     </aside>
     <main>
       <p class="eyebrow">Data model</p>
-      <h1>Schemas: raw, core, mart, forecast</h1>
+      <h1>Schemas: raw, core, mart, forecast, tax</h1>
       <p class="lede">
-        Four Postgres schemas. Start with the names — expand a section when you need
+        Five Postgres schemas. Start with the names — expand a section when you need
         the individual tables.
       </p>
 
@@ -40,6 +41,7 @@
           <li><strong>core</strong> — clean accounts, transactions, holdings you query day to day</li>
           <li><strong>mart</strong> — rolled-up numbers for charts and summaries</li>
           <li><strong>forecast</strong> — your planning knobs (assumptions, insertions, retirement)</li>
+          <li><strong>tax</strong> — filing years, form checklist, stored PDFs, issues, ISO exercises</li>
         </ul>
         <div class="callout">
           <strong>Not in the database:</strong> Card optimizer wallet/spend edits live in
@@ -120,6 +122,22 @@
             These tables are written by the Future tab via <code>/api/forecast/*</code>.
             They do not store the chart itself — charts are computed on read.
           </p>
+        </div>
+      </details>
+
+      <details class="dig">
+        <summary>Dig deeper — tax</summary>
+        <div class="dig-body">
+          <table>
+            <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
+            <tbody>
+              <tr><td><code>tax_years</code></td><td>One row per filing year: status, method, state(s), refund/owed, dates</td></tr>
+              <tr><td><code>tax_documents</code></td><td>Forms (W-2, 1099-*, 3921, return, …) plus optional <code>bytea</code> file (25&nbsp;MB cap, sha256)</td></tr>
+              <tr><td><code>tax_items</code></td><td>Issues, actions, questions, carryovers — “what matters” and open questions</td></tr>
+              <tr><td><code>tax_iso_exercises</code></td><td>Date, grant, shares, strike, FMV; bargain element is computed on read</td></tr>
+            </tbody>
+          </table>
+          <p>Owned by the app role (<code>GRANT</code> in migration 009). Nightly database backups include the files. Do not commit real taxpayer PDFs or amounts to git.</p>
         </div>
       </details>
     </main>

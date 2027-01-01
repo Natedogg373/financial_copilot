@@ -5,6 +5,7 @@ export const PORTFOLIO_URL = 'https://nates-portfolio.pages.dev'
 export const APP_TABS = [
   { id: 'home', label: 'Home' },
   { id: 'budget', label: 'Budget' },
+  { id: 'taxes', label: 'Taxes' },
   { id: 'future', label: 'Financial future' },
   { id: 'subscriptions', label: 'Subscriptions' },
   { id: 'cards', label: 'Card optimizer' },

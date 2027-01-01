@@ -9,6 +9,7 @@ import FuturePage from './FuturePage'
 import IlliquidPanel from './IlliquidPanel'
 import SectionBars from './SectionBars'
 import SubscriptionsPage from './SubscriptionsPage'
+import TaxesPage from './TaxesPage'
 import './App.css'
 
 function greetingForNow(date = new Date()) {
@@ -258,6 +259,8 @@ export default function App() {
         <HomePage onNavigate={setTab} />
       ) : tab === 'budget' ? (
         <BudgetPage />
+      ) : tab === 'taxes' ? (
+        <TaxesPage />
       ) : tab === 'future' ? (
         <FuturePage />
       ) : tab === 'subscriptions' ? (
@@ -454,6 +457,13 @@ function HomePage({ onNavigate }) {
       detail: 'Monthly spend by category vs your goals.',
       meta: 'This month',
       tab: 'budget',
+    },
+    {
+      id: 'taxes',
+      label: 'Taxes',
+      detail: 'This year’s forms, then a quiet archive of prior filings.',
+      meta: 'Filing',
+      tab: 'taxes',
     },
     {
       id: 'future',

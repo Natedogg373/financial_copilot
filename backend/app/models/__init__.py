@@ -27,6 +27,7 @@ from app.models.forecast import (
     PlanInsertion,
     RetirementAssumption,
 )
+from app.models.tax import TaxDocument, TaxIsoExercise, TaxItem, TaxYear
 
 __all__ = [
     "RawPayload",
@@ -52,4 +53,8 @@ __all__ = [
     "CategoryBudget",
     "PlanInsertion",
     "RetirementAssumption",
+    "TaxYear",
+    "TaxDocument",
+    "TaxItem",
+    "TaxIsoExercise",
 ]
