@@ -1,7 +1,8 @@
 import logging
 
-from flask import Flask
+from flask import Flask, jsonify
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import Config
@@ -98,6 +99,27 @@ def create_app(config_object: type = Config) -> Flask:
 
     # SPA catch-all last so /api/* and auth routes win.
     init_spa(app)
+
+    def _json_unhandled_error(exc: BaseException):
+        """Return JSON (not Werkzeug HTML) for unhandled errors; persist traceback."""
+        if isinstance(exc, HTTPException) and exc.code is not None and exc.code < 500:
+            return exc
+        from app.services.error_log import persist_unhandled_exception
+        from app.services.plaid_errors import parse_plaid_error
+
+        persist_unhandled_exception(exc)
+        parsed = parse_plaid_error(exc)
+        message = parsed.get("user_message") or "Internal server error"
+        return jsonify(
+            {
+                "error": message,
+                "detail": message,
+                "error_type": type(exc).__name__,
+            }
+        ), 500
+
+    app.register_error_handler(Exception, _json_unhandled_error)
+    app.register_error_handler(500, _json_unhandled_error)
 
     @app.before_request
     def _ensure_user_once():

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from flask import Blueprint, current_app, jsonify, request
 
 from app.crypto import decrypt_token, encrypt_token
@@ -18,6 +20,7 @@ from app.services.plaid_errors import (
 )
 
 bp = Blueprint("plaid", __name__)
+logger = logging.getLogger(__name__)
 
 
 def _require_plaid_keys():
@@ -80,6 +83,7 @@ def create_link_token():
             )
         token = plaid_client.create_link_token(str(user_id))
     except Exception as exc:
+        logger.exception("Failed to create Plaid link token")
         parsed = parse_plaid_error(exc)
         return jsonify({"error": "Failed to create link token", "detail": parsed["user_message"]}), 502
     return jsonify({"link_token": token, "plaid_env": current_app.config["PLAID_ENV"], "update_mode": False})
@@ -104,6 +108,8 @@ def complete_reconnect(item_id: int):
             }
         ), 409
 
+    # Mark repaired before sync so a killed worker / follow-up exception cannot
+    # roll back the Link success. Sync failures are stored as a friendly error.
     item.error = None
     item.error_code = None
     item.status = "active"
@@ -112,14 +118,21 @@ def complete_reconnect(item_id: int):
     try:
         sync_result = sync_item(item.id)
     except Exception as exc:
+        logger.exception(
+            "Plaid reconnect sync failed for item_id=%s plaid_item_id=%s",
+            item.id,
+            item.plaid_item_id,
+        )
         item = db.session.get(PlaidItem, item.id)
         parsed = parse_plaid_error(exc)
         return jsonify(
             {
                 "item": _item_dict(item) if item else None,
+                "reconnected": True,
                 "warning": "Reconnected at Plaid but sync failed",
                 "error": parsed["user_message"],
                 "detail": parsed["user_message"],
+                "error_code": parsed["error_code"],
             }
         ), 202
 
@@ -156,6 +169,7 @@ def exchange_public_token():
     try:
         exchanged = plaid_client.exchange_public_token(public_token)
     except Exception as exc:
+        logger.exception("Plaid public-token exchange failed")
         parsed = parse_plaid_error(exc)
         return jsonify({"error": "Token exchange failed", "detail": parsed["user_message"]}), 502
 
@@ -190,12 +204,14 @@ def exchange_public_token():
     try:
         sync_result = sync_item(item.id)
     except Exception as exc:
+        logger.exception("Plaid initial sync failed for item_id=%s", item.id)
         item = db.session.get(PlaidItem, item.id)
         parsed = parse_plaid_error(exc)
         return jsonify(
             {
                 "item": _item_dict(item) if item else None,
                 "warning": "Item linked but initial sync failed",
+                "error": parsed["user_message"],
                 "detail": parsed["user_message"],
             }
         ), 202
@@ -233,6 +249,7 @@ def disconnect(item_id: int):
     except LookupError:
         return jsonify({"error": "Item not found"}), 404
     except Exception as exc:
+        logger.exception("Plaid disconnect failed for item_id=%s", item_id)
         db.session.rollback()
         parsed = parse_plaid_error(exc)
         return jsonify({"error": "Disconnect failed", "detail": parsed["user_message"]}), 502

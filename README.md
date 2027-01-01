@@ -104,7 +104,7 @@ Then run the frontend as above. Prefer Docker if you are not already set up with
 
 ## Self-hosted (Coolify) deploy
 
-One production container serves the built React SPA and the Flask API on a single port (default **3007**). On start it runs `alembic upgrade head` against `DATABASE_URL`, then gunicorn.
+One production container serves the built React SPA and the Flask API on a single port (default **3007**). On start it runs `alembic upgrade head` against `DATABASE_URL`, then gunicorn with access and error logs on stdout (`--capture-output` so Python tracebacks land in the same stream Coolify shows).
 
 1. Point Coolify at this repo’s root `Dockerfile` (or build `docker build -t financial-copilot .`).
 2. Attach a Postgres service and set env vars (**names only — never commit values**):

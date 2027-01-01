@@ -69,10 +69,10 @@ Flask blueprints
         <div class="dig-body">
           <ol>
             <li>UI requests <code>POST /api/plaid/link-token</code> (omit <code>item_id</code> for a new Link; pass <code>item_id</code> for update-mode Reconnect).</li>
-            <li>User completes Plaid Link. New links send <code>public_token</code> to <code>POST /api/plaid/exchange</code>. Reconnect does <em>not</em> exchange — <code>POST /api/plaid/items/{id}/reconnect</code> keeps the same Item and access token.</li>
+            <li>User completes Plaid Link. New links send <code>public_token</code> to <code>POST /api/plaid/exchange</code>. Reconnect does <em>not</em> exchange — <code>POST /api/plaid/items/{id}/reconnect</code> keeps the same Item and access token, marks it repaired, then syncs (a sync failure is stored as a friendly error, not a 500).</li>
             <li>API stores <code>access_token</code> encrypted on <code>core.plaid_items</code>.</li>
             <li>Immediate <code>sync_item</code>: accounts → transactions sync (cursor; skipped if the product is not on the Item) → holdings (if available).</li>
-            <li>Each Plaid response is stored in <code>raw.payloads</code>.</li>
+            <li>Each Plaid response is stored in <code>raw.payloads</code>. Unhandled API exceptions are stored with <code>source = 'error'</code> (traceback) so they can be read from the database if container logs are gone.</li>
             <li>Normalized upserts land in <code>core.*</code>; transaction cursor in <code>raw.sync_cursors</code>.</li>
             <li><code>refresh_marts_for_user</code> rebuilds balances and net worth (counted accounts + illiquid held lots / lump-sum marks), itemized spending via the shared classifier (hidden/duplicate excluded; inactive history kept), and <em>gross</em> cashflow (transfers included).</li>
             <li>Manual re-sync via <code>POST /api/sync/{item_id}</code> or <code>/api/sync/all</code> (all non-disconnected items, including <code>sync_error</code>).</li>

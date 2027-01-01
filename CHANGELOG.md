@@ -26,6 +26,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning foll
 
 ### Fixed
 
+- Unhandled API errors return JSON (not Werkzeug HTML) and persist a traceback on `raw.payloads` (`source = 'error'`). Plaid reconnect still marks the Item repaired before the follow-up sync; a sync failure is a 202 with a friendly message instead of a 500. Gunicorn now logs access/error to stdout (`--access-logfile - --error-logfile - --capture-output`).
 - `POST /api/sync/all` retries `sync_error` items instead of only `active`
 - Failed sync rolls back partial core writes, then records a friendly error
 - Investment-only Items (e.g. a 401k) continue to holdings when `transactions/sync` is not supported

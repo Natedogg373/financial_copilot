@@ -47,7 +47,10 @@ body: { "item_id": 3, "account_selection": false }  # update mode (Reconnect)
 → { "link_token": "...", "plaid_env": "sandbox", "update_mode": true|false }
 
 POST /api/plaid/items/{item_id}/reconnect
-→ finish update mode: do <strong>not</strong> exchange a public_token; clear the error and sync the same Item
+→ finish update mode: do <strong>not</strong> exchange a public_token; mark the Item repaired, then sync
+→ 200 { "item": {...}, "sync": {...}, "reconnected": true }
+→ 202 { "reconnected": true, "warning": "...", "error": "friendly sync message" } if Link succeeded but sync failed
+Unhandled /api errors → JSON 500 { "error", "detail", "error_type" } plus raw.payloads source 'error'
 
 POST /api/plaid/exchange
 body: { "public_token": "...", "metadata": { ... }, "confirm_new_item": false }

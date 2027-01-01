@@ -1,9 +1,10 @@
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from app.extensions import db
-from app.models import Account, PlaidItem, Transaction
+from app.models import Account, InvestmentHolding, PlaidItem, RawPayload, Transaction
 from app.services import plaid_client
-from tests.conftest import seed_connected_item
+from tests.conftest import make_api_exception, seed_connected_item
 
 
 def test_update_mode_link_token_omits_products(app_factory, monkeypatch):
@@ -177,3 +178,179 @@ def test_exchange_blocks_duplicate_of_item_needing_reconnect(db_app, db_client, 
     assert body["action"] == "reconnect"
     assert body["existing_item"]["id"] == ids["item_id"]
     exchange.assert_not_called()
+
+
+def test_reconnect_sync_failure_returns_202_not_500(db_app, db_client, monkeypatch):
+    ids = seed_connected_item(
+        db_app,
+        plaid_item_id="item-401k",
+        account_plaid_id="inv-1",
+        account_name="Principal 401k",
+        account_type="investment",
+        institution_name="Principal Financial Group",
+    )
+
+    monkeypatch.setattr(
+        "app.services.ingest.plaid_client.get_accounts",
+        lambda token: (_ for _ in ()).throw(
+            make_api_exception("INTERNAL_SERVER_ERROR", "plaid blew up", error_type="API_ERROR", status=500)
+        ),
+    )
+
+    res = db_client.post(f"/api/plaid/items/{ids['item_id']}/reconnect")
+    assert res.status_code == 202
+    assert res.content_type.startswith("application/json")
+    body = res.get_json()
+    assert body["reconnected"] is True
+    assert "temporary error" in (body["error"] or "").lower()
+    assert "HTTPHeaderDict" not in (body["error"] or "")
+
+    with db_app.app_context():
+        item = db.session.get(PlaidItem, ids["item_id"])
+        assert item.status == "sync_error"
+        assert item.error_code == "INTERNAL_SERVER_ERROR"
+        payload = (
+            RawPayload.query.filter_by(plaid_item_id="item-401k", source="sync_error")
+            .order_by(RawPayload.id.desc())
+            .first()
+        )
+        assert payload is not None
+        assert "traceback" in payload.payload
+        assert payload.payload["error_code"] == "INTERNAL_SERVER_ERROR"
+
+
+def test_reconnect_commits_repair_before_unhandled_response_error(db_app, db_client, monkeypatch):
+    ids = seed_connected_item(db_app)
+    monkeypatch.setattr(
+        "app.blueprints.plaid_routes.sync_item",
+        lambda item_id: {"item_id": item_id, "accounts": 1},
+    )
+
+    def boom(_item):
+        raise RuntimeError("synthetic reconnect response boom")
+
+    monkeypatch.setattr("app.blueprints.plaid_routes._item_dict", boom)
+
+    res = db_client.post(f"/api/plaid/items/{ids['item_id']}/reconnect")
+    assert res.status_code == 500
+    assert res.content_type.startswith("application/json")
+    body = res.get_json()
+    assert body["error"]
+    assert "synthetic reconnect response boom" in body["error"]
+    assert "<html" not in (res.get_data(as_text=True).lower())
+
+    with db_app.app_context():
+        item = db.session.get(PlaidItem, ids["item_id"])
+        assert item.status == "active"
+        assert item.error_code is None
+        row = RawPayload.query.filter_by(source="error").order_by(RawPayload.id.desc()).first()
+        assert row is not None
+        assert row.plaid_item_id == ids["plaid_item_id"]
+        assert "synthetic reconnect response boom" in row.payload["traceback"]
+        assert row.payload["path"] == f"/api/plaid/items/{ids['item_id']}/reconnect"
+
+
+def test_reconnect_investment_only_skips_transactions(db_app, db_client, monkeypatch):
+    ids = seed_connected_item(
+        db_app,
+        plaid_item_id="item-401k-ok",
+        account_plaid_id="inv-1",
+        account_name="Principal 401k",
+        account_mask="0001",
+        account_type="investment",
+        txn_plaid_id="txn-401k",
+        institution_name="Principal Financial Group",
+    )
+
+    monkeypatch.setattr(
+        "app.services.ingest.plaid_client.get_accounts",
+        lambda token: {
+            "accounts": [
+                {
+                    "account_id": "inv-1",
+                    "name": "Principal 401k",
+                    "mask": "0001",
+                    "type": "investment",
+                    "subtype": "401k",
+                    "persistent_account_id": "persist-401k",
+                    "balances": {"current": 50000, "iso_currency_code": "USD"},
+                }
+            ],
+            "item": {"institution_id": "ins_principal"},
+        },
+    )
+    monkeypatch.setattr(
+        "app.services.ingest.plaid_client.sync_transactions",
+        lambda token, cursor=None: (_ for _ in ()).throw(
+            make_api_exception("PRODUCTS_NOT_SUPPORTED", "transactions not enabled")
+        ),
+    )
+    monkeypatch.setattr(
+        "app.services.ingest.plaid_client.get_investment_holdings",
+        lambda token: {
+            "holdings": [
+                {
+                    "account_id": "inv-1",
+                    "security_id": "sec-1",
+                    "quantity": 10,
+                    "institution_price": 100,
+                    "institution_value": 1000,
+                    "iso_currency_code": "USD",
+                }
+            ],
+            "securities": [
+                {
+                    "security_id": "sec-1",
+                    "name": "Target Date 2050",
+                    "ticker_symbol": "VTTHX",
+                    "type": "mutual fund",
+                }
+            ],
+        },
+    )
+
+    res = db_client.post(f"/api/plaid/items/{ids['item_id']}/reconnect")
+    assert res.status_code == 200, res.get_json()
+    body = res.get_json()
+    assert body["reconnected"] is True
+    assert body["sync"]["transactions"]["skipped"] is True
+    assert body["sync"]["holdings"] == 1
+    assert body["item"]["status"] == "active"
+    assert body["item"]["error"] is None
+
+    with db_app.app_context():
+        item = db.session.get(PlaidItem, ids["item_id"])
+        account = db.session.get(Account, ids["account_id"])
+        holdings = InvestmentHolding.query.filter_by(account_id=account.id).all()
+        assert item.status == "active"
+        assert item.error_code is None
+        assert len(holdings) == 1
+
+
+def test_unhandled_api_error_returns_json_and_logs_payload(db_app, db_client):
+    @db_app.get("/api/plaid/boom-test")
+    def boom_test():
+        raise RuntimeError("synthetic unhandled boom")
+
+    res = db_client.get("/api/plaid/boom-test")
+    assert res.status_code == 500
+    assert res.content_type.startswith("application/json")
+    body = res.get_json()
+    assert "synthetic unhandled boom" in body["error"]
+    assert body["error_type"] == "RuntimeError"
+    assert "<!doctype" not in res.get_data(as_text=True).lower()
+
+    with db_app.app_context():
+        row = RawPayload.query.filter_by(source="error").order_by(RawPayload.id.desc()).first()
+        assert row is not None
+        assert row.payload["path"] == "/api/plaid/boom-test"
+        assert row.payload["method"] == "GET"
+        assert "synthetic unhandled boom" in row.payload["traceback"]
+
+
+def test_entrypoint_gunicorn_captures_logs():
+    root = Path(__file__).resolve().parents[2]
+    text = (root / "docker" / "entrypoint.sh").read_text(encoding="utf-8")
+    assert "--access-logfile -" in text
+    assert "--error-logfile -" in text
+    assert "--capture-output" in text

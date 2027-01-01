@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { usePlaidLink } from 'react-plaid-link'
-import { api } from './api'
+import { api, formatClientError } from './api'
 import leafWash from './assets/home-leaf-wash.jpg'
 import BudgetPage from './BudgetPage'
 import CardOptimizerPage from './CardOptimizerPage'
@@ -104,10 +104,18 @@ function ReconnectButton({ item, onSuccess, onError, busy }) {
     token: linkToken,
     onSuccess: async () => {
       try {
-        await api.completeReconnect(item.id)
+        const data = await api.completeReconnect(item.id)
         setLinkToken(null)
-        onSuccess?.()
+        await onSuccess?.(data)
+        if (data?.warning || data?.error) {
+          onError?.(new Error(data.error || data.detail || data.warning))
+        }
       } catch (err) {
+        try {
+          await onSuccess?.()
+        } catch {
+          /* still report the reconnect failure */
+        }
         onError?.(err)
       }
     },
@@ -519,7 +527,7 @@ function HomePage({ onNavigate }) {
                 : `${items.length} institution${items.length === 1 ? '' : 's'} · ${accounts.length} account${accounts.length === 1 ? '' : 's'} linked. Take a breath, then choose what to look at next.`}
             </p>
             <div className="actions">
-              <ConnectButton onSuccess={refresh} onError={(e) => setError(e.message || String(e))} />
+              <ConnectButton onSuccess={refresh} onError={(e) => setError(formatClientError(e))} />
               <button
                 type="button"
                 className="btn ghost"
@@ -668,7 +676,7 @@ function HomePage({ onNavigate }) {
                       </span>
                       <ConnectButton
                         onSuccess={refresh}
-                        onError={(e) => setError(e.message || String(e))}
+                        onError={(e) => setError(formatClientError(e))}
                       />
                     </div>
                   ) : (
@@ -750,7 +758,7 @@ function HomePage({ onNavigate }) {
                               item={item}
                               busy={busyItemId === item.id}
                               onSuccess={refresh}
-                              onError={(e) => setError(e.message || String(e))}
+                              onError={(e) => setError(formatClientError(e))}
                             />
                           )}
                           {item.status !== 'disconnected' && (

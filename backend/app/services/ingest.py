@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import traceback
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
@@ -81,6 +82,7 @@ def persist_item_error(item: PlaidItem, exc: Any) -> None:
                 "error_type": parsed.get("error_type"),
                 "error_message": parsed.get("error_message"),
                 "request_id": parsed.get("request_id"),
+                "traceback": traceback.format_exc(),
             },
         )
     except Exception:
