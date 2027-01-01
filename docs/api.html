@@ -104,7 +104,9 @@ PATCH|DELETE /api/illiquid/grants/{id}</pre>
         <div class="dig-body">
           <pre>GET /api/mart/net-worth
 GET /api/mart/spending?year_month=YYYY-MM
+→ { "kind": "classified_spend", "spending": [...] }
 GET /api/mart/cashflow
+→ { "kind": "gross_cash_flow", "note": "...", "cashflow": [...] }
 GET /api/mart/balances?as_of=YYYY-MM-DD</pre>
         </div>
       </details>
@@ -128,6 +130,28 @@ POST /api/forecast/insertions
 body: { "name", "amount", "start_date", "flow_type"?, "amount_mode"?, "end_date"?, ... }
 DELETE /api/forecast/insertions/{id}</pre>
           <p>See <a href="future-forecast.html">Future / forecast</a> for how these fit the UI.</p>
+        </div>
+      </details>
+
+      <details class="dig" open>
+        <summary>Dig deeper — Budget</summary>
+        <div class="dig-body">
+          <pre>GET /api/budget/monthly?year_month=YYYY-MM
+GET /api/budget/rules
+PUT /api/budget/goals
+body: { "category_key": "spend:groceries", "amount": 400 }  # null amount resets
+
+POST /api/budget/recategorize
+body: {
+  "transaction_id": 123,
+  "category_key": "spend:groceries",
+  "apply_to": "transaction" | "merchant"
+}</pre>
+          <p>
+            Recategorize one charge (override) or the merchant (exact rule, history + future).
+            Budget recomputes on read; marts refresh after a rule change.
+            Hidden / unconfirmed duplicate accounts are excluded before classification.
+          </p>
         </div>
       </details>
 

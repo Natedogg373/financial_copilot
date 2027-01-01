@@ -76,6 +76,7 @@ def spending():
 
     return jsonify(
         {
+            "kind": "classified_spend",
             "spending": [
                 {
                     "year_month": ym,
@@ -86,7 +87,7 @@ def spending():
                 for (ym, cat), vals in sorted(
                     aggregated.items(), key=lambda x: (x[0][0], -x[1]["amount"]), reverse=True
                 )
-            ]
+            ],
         }
     )
 
@@ -102,6 +103,11 @@ def cashflow():
     )
     return jsonify(
         {
+            "kind": "gross_cash_flow",
+            "note": (
+                "Gross inflows/outflows including transfers and card payments. "
+                "Itemized spend is GET /api/mart/spending."
+            ),
             "cashflow": [
                 {
                     "year_month": r.year_month,
@@ -110,7 +116,7 @@ def cashflow():
                     "net": _num(r.net),
                 }
                 for r in rows
-            ]
+            ],
         }
     )
 

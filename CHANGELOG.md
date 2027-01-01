@@ -8,6 +8,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning foll
 
 ### Added
 
+- Shared spend classifier (`app.services.classify`) used by Budget, forecast category history, and `mart.spending_by_category_monthly`. Each transaction is included in exactly one category or excluded with a reason. Per-user merchant rules (`core.merchant_category_rules`) and per-transaction overrides (`core.transaction_category_overrides`) sit outside Plaid columns so sync never wipes them; pending→posted carry uses `pending_transaction_id` plus a fingerprint. Budget UI can recategorize one charge or apply a merchant rule. Default rules are seeded per user (Nespresso → Groceries, Costco Gas / Tesla → Transportation, Total Wine / Uptown Liquors → General, etc.).
 - Home **Illiquid** section for manual assets Plaid cannot see (`core.illiquid_assets`, `illiquid_valuations`, `illiquid_lots`). Kinds: private equity, real estate, other. **Only held/exercised lots × FMV (or a lump-sum mark) count** in the Illiquid total and net worth. Option `equity_grants` stay for expiration tracking and contribute $0.
 - Pie drill-down on Home for cash, investments, retirement, illiquid, and liabilities (account + institution, amount and %).
 - Per-account **Hide from totals** (`core.accounts.is_hidden`) that Plaid sync never overwrites, plus suspected-duplicate flags (`suspected_duplicate_of_id`, `keep_duplicate`) so a Discover reconnect copy of a Capital One card is excluded until you hide it or keep both.
@@ -31,3 +32,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning foll
 - `transactions/sync` `removed` entries accepted as objects or bare ids
 - Live net worth / today's balances ignore inactive (soft-disconnected) accounts
 - Hidden accounts and unconfirmed duplicate copies are excluded from net worth, section pies, spending, and cashflow marts; sync can still update their balances without un-hiding them
+- Budget / forecast category mix / spending marts no longer let store-name hints override `TRANSPORTATION_GAS` (Costco Gas stays Transportation). Transfers and card payments are excluded from itemized spend; forecast still uses depository card payments for the holistic historical spend total only. `GET /api/mart/cashflow` is labeled gross cash flow.

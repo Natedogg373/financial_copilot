@@ -12,23 +12,16 @@ from sqlalchemy import func, select
 
 from app.extensions import db
 from app.models import Account, Transaction
-from app.services.account_buckets import asset_bucket
-from app.services.forecast.categories import (
-    counts_as_depository_spend,
-    is_brokerage_contribution,
-    is_credit_card_payment,
-    map_income_category,
-    map_spend_category,
-    should_exclude_income_account,
-    should_exclude_spend,
+from app.services.account_buckets import (
+    asset_bucket,
+    is_counted,
+    is_hidden_or_unconfirmed_duplicate,
 )
-
-TRANSFER_HINTS = (
-    "TRANSFER",
-    "TRANSFER_IN",
-    "TRANSFER_OUT",
-    "ACCOUNT_TRANSFER",
-    "INTERNAL_ACCOUNT_TRANSFER",
+from app.services.classify import load_classify_context
+from app.services.forecast.categories import (
+    is_brokerage_contribution,
+    map_income_category,
+    should_exclude_income_account,
 )
 
 # Mild default growth on brokerage / retirement (~6% annual)
@@ -51,26 +44,15 @@ def _pfc(txn: Transaction) -> dict:
     return txn.personal_finance_category if isinstance(txn.personal_finance_category, dict) else {}
 
 
-def _is_transfer(txn: Transaction) -> bool:
-    """Internal / investment transfers — excluded from spend totals."""
-    pfc = _pfc(txn)
-    primary = str(pfc.get("primary") or "").upper()
-    detailed = str(pfc.get("detailed") or "").upper()
-    if any(h in primary or h in detailed for h in TRANSFER_HINTS):
-        return True
-    if primary in {"TRANSFER_IN", "TRANSFER_OUT"}:
-        return True
-    name = (txn.name or "").lower()
-    if "transfer" in name and "keep the change" not in name:
-        return True
-    return False
-
-
 def credit_card_history_start(user_id: int) -> date | None:
     """Earliest posted transaction on any credit-card account."""
-    accounts = db.session.scalars(
-        select(Account).where(Account.user_id == user_id, Account.type == "credit")
-    ).all()
+    accounts = [
+        acct
+        for acct in db.session.scalars(
+            select(Account).where(Account.user_id == user_id, Account.type == "credit")
+        ).all()
+        if not is_hidden_or_unconfirmed_duplicate(acct)
+    ]
     if not accounts:
         return None
     ids = [a.id for a in accounts]
@@ -112,6 +94,8 @@ def _reconstruct_bucket_history(
     retirement = Decimal("0")
     depository_ids: set[int] = set()
     for acct in accounts.values():
+        if is_hidden_or_unconfirmed_duplicate(acct):
+            continue
         bal = acct.current_balance or Decimal("0")
         b = asset_bucket(acct)
         if b == "retirement":
@@ -130,7 +114,7 @@ def _reconstruct_bucket_history(
 
     for txn in txns:
         acct = accounts.get(txn.account_id)
-        if not acct:
+        if not acct or is_hidden_or_unconfirmed_duplicate(acct):
             continue
         ym = txn.date.strftime("%Y-%m")
         amount = txn.amount or Decimal("0")
@@ -193,6 +177,7 @@ def build_monthly_flows(user_id: int, history_months: int = 24) -> dict[str, Any
             Transaction.date >= history_start,
         )
     ).all()
+    ctx = load_classify_context(user_id)
 
     by_category: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: Decimal("0")))
     meta: dict[str, dict[str, str]] = {}
@@ -212,36 +197,26 @@ def build_monthly_flows(user_id: int, history_months: int = 24) -> dict[str, Any
         ym = txn.date.strftime("%Y-%m")
 
         if amount > 0:
-            # Spend path — skip transfers (incl. Robinhood funding)
-            if _is_transfer(txn):
+            outcome = ctx.classify(txn, acct)
+            # Holistic depository spend still counts card payments (proxy for
+            # pre-card-era totals) without putting them in a category.
+            if acct_type == "depository" and (
+                outcome.included or outcome.reason == "card_payment"
+            ):
+                spend_monthly[ym] += amount
+            if not outcome.included or not outcome.category_key:
                 continue
-            if acct_type == "credit":
-                if should_exclude_spend(primary, detailed):
-                    continue
-                if ym < split_start_ym:
-                    continue
-                key, label = map_spend_category(primary, detailed, txn)
-                if key == "spend:excluded_loan":
-                    continue
-                by_category[key][ym] += amount
-                meta[key] = {"label": label, "flow_type": "spend"}
+            if ym < split_start_ym:
                 continue
-
-            if acct_type == "loan":
-                continue
-
-            if not counts_as_depository_spend(primary, detailed):
-                continue
-            spend_monthly[ym] += amount
-
-            if ym >= split_start_ym and not is_credit_card_payment(primary, detailed):
-                key, label = map_spend_category(primary, detailed, txn)
-                if key == "spend:excluded_loan":
-                    continue
-                by_category[key][ym] += amount
-                meta[key] = {"label": label, "flow_type": "spend"}
+            by_category[outcome.category_key][ym] += amount
+            meta[outcome.category_key] = {
+                "label": outcome.label or outcome.category_key,
+                "flow_type": "spend",
+            }
         else:
             # Income path — salary + external app inflows; not internal transfers
+            if is_hidden_or_unconfirmed_duplicate(acct):
+                continue
             if should_exclude_income_account(acct_type):
                 continue
             mapped = map_income_category(primary, detailed, txn)
@@ -275,6 +250,8 @@ def build_monthly_flows(user_id: int, history_months: int = 24) -> dict[str, Any
     retirement = Decimal("0")
     brokerage_liquid = Decimal("0")
     for acct in accounts.values():
+        if not is_counted(acct):
+            continue
         bal = acct.current_balance or Decimal("0")
         bucket = asset_bucket(acct)
         if bucket == "retirement":

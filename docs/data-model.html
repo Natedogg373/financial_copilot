@@ -78,6 +78,8 @@
               <tr><td><code>illiquid_valuations</code></td><td>As-of marks: <code>price_per_unit</code> (FMV/share) and/or lump-sum <code>total_value</code> (home, etc.)</td></tr>
               <tr><td><code>illiquid_lots</code></td><td>Held / exercised quantity. Unexercised options are not lots and are not valued.</td></tr>
               <tr><td><code>equity_grants</code></td><td>ISO/NSO/RSU reference + expiration tracking only. <strong>Counted value is always $0.</strong></td></tr>
+              <tr><td><code>merchant_category_rules</code></td><td>Per-user merchant pattern → spend category (<code>exact</code> or <code>contains</code>, unique on user+pattern+type). Sync never touches these.</td></tr>
+              <tr><td><code>transaction_category_overrides</code></td><td>Per-charge category stored apart from Plaid PFC columns so upserts cannot erase it. Carried pending→posted.</td></tr>
             </tbody>
           </table>
           <p>
@@ -94,9 +96,9 @@
             <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
             <tbody>
               <tr><td><code>account_balances_daily</code></td><td>Point-in-time balances for charts / history</td></tr>
-              <tr><td><code>spending_by_category_monthly</code></td><td>Outflows rolled by category and month</td></tr>
+              <tr><td><code>spending_by_category_monthly</code></td><td>Classified itemized spend (same classifier as Budget). Hidden/duplicate accounts excluded; transfers and card payments excluded unless a merchant rule marks them as spend.</td></tr>
               <tr><td><code>net_worth_snapshots</code></td><td>Assets − liabilities by day, with <code>liquid_assets</code>, <code>retirement_assets</code>, and <code>illiquid_assets</code> (held lots × FMV or lump-sum marks; grants excluded)</td></tr>
-              <tr><td><code>cashflow_monthly</code></td><td>Inflow / outflow / net by month</td></tr>
+              <tr><td><code>cashflow_monthly</code></td><td><strong>Gross</strong> inflow / outflow / net by month (includes transfers and card payments; not itemized spend)</td></tr>
             </tbody>
           </table>
           <p>Marts are rebuilt after each successful item sync (<code>refresh_marts_for_user</code>) or via <code>POST /api/sync/marts</code>.</p>

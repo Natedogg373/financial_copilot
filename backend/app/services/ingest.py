@@ -17,8 +17,10 @@ from app.models import (
     Security,
     SyncCursor,
     Transaction,
+    TransactionCategoryOverride,
 )
 from app.services import plaid_client
+from app.services.classify import attach_override_to_transaction, normalize_text
 from app.services.duplicates import flag_duplicate_accounts
 from app.services.mart_refresh import refresh_marts_for_user
 from app.services.plaid_errors import (
@@ -168,6 +170,8 @@ def _upsert_transaction(user_id: int, account: Account, txn: dict) -> None:
         else None
     )
     row.raw = _json_safe(txn)
+    db.session.flush()
+    attach_override_to_transaction(row)
 
 
 def _removed_transaction_id(rem: Any) -> str | None:
@@ -181,8 +185,18 @@ def _removed_transaction_id(rem: Any) -> str | None:
 
 def _remove_transaction(plaid_txn_id: str) -> None:
     row = Transaction.query.filter_by(plaid_transaction_id=plaid_txn_id).first()
-    if row:
-        db.session.delete(row)
+    if not row:
+        return
+    override = TransactionCategoryOverride.query.filter_by(transaction_id=row.id).first()
+    if override:
+        override.transaction_id = None
+        override.plaid_transaction_id = row.plaid_transaction_id
+        override.account_id = row.account_id
+        override.amount = row.amount
+        override.txn_date = row.date
+        override.name_normalized = normalize_text(row.merchant_name or row.name)
+        db.session.flush()
+    db.session.delete(row)
 
 
 def _sync_transactions(item: PlaidItem, access_token: str, accounts_by_plaid: dict[str, Account]) -> dict:

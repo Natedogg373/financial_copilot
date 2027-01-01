@@ -13,47 +13,24 @@ from sqlalchemy import select
 
 from app.extensions import db
 from app.models import Account, CategoryBudget, Transaction
-from app.services.forecast.categories import (
-    counts_as_depository_spend,
-    is_credit_card_payment,
-    map_spend_category,
-    should_exclude_spend,
+from app.models.categorize import MerchantCategoryRule, TransactionCategoryOverride
+from app.services.classify import (
+    SPEND_CATEGORIES,
+    ClassifyContext,
+    attach_override_to_transaction,
+    category_label,
+    load_classify_context,
+    normalize_text,
 )
 from app.services.forecast.compose import build_assumptions_view
+from app.services.mart_refresh import refresh_marts_for_user
 
 MAX_VENDORS = 6
-MIN_VENDOR_SHARE = 0.03  # collapse tiny slices into Other
-
-TRANSFER_HINTS = (
-    "TRANSFER",
-    "TRANSFER_IN",
-    "TRANSFER_OUT",
-    "ACCOUNT_TRANSFER",
-    "INTERNAL_ACCOUNT_TRANSFER",
-)
-
-
-def _pfc(txn: Transaction) -> dict:
-    return txn.personal_finance_category if isinstance(txn.personal_finance_category, dict) else {}
-
-
-def _is_transfer(txn: Transaction) -> bool:
-    """Internal / investment transfers — excluded from spend totals."""
-    pfc = _pfc(txn)
-    primary = str(pfc.get("primary") or "").upper()
-    detailed = str(pfc.get("detailed") or "").upper()
-    if any(h in primary or h in detailed for h in TRANSFER_HINTS):
-        return True
-    if primary in {"TRANSFER_IN", "TRANSFER_OUT"}:
-        return True
-    name = (txn.name or "").lower()
-    if "transfer" in name and "keep the change" not in name:
-        return True
-    return False
+MIN_VENDOR_SHARE = 0.03
+MAX_TXNS_PER_CATEGORY = 40
 
 
 def _parse_year_month(year_month: str | None) -> date:
-    """Return first day of the requested (or current) month."""
     if year_month:
         try:
             y, m = year_month.split("-", 1)
@@ -68,14 +45,10 @@ def _vendor_name(txn: Transaction) -> str:
     raw = (txn.merchant_name or txn.name or "Unknown").strip()
     if not raw:
         return "Unknown"
-    cleaned = " ".join(raw.split())
-    return cleaned[:80]
+    return " ".join(raw.split())[:80]
 
 
-def _collapse_vendors(
-    vendor_totals: dict[str, Decimal],
-) -> list[dict[str, Any]]:
-    """Keep top vendors; fold the rest into Other."""
+def _collapse_vendors(vendor_totals: dict[str, Decimal]) -> list[dict[str, Any]]:
     items = sorted(vendor_totals.items(), key=lambda kv: float(kv[1]), reverse=True)
     total = sum((v for _, v in items), Decimal("0"))
     if total <= 0:
@@ -107,18 +80,17 @@ def _collapse_vendors(
     ]
 
 
-def _month_spend_by_category_vendor(
-    user_id: int, month_start: date
-) -> dict[str, dict[str, Any]]:
-    """
-    Itemized spend for one calendar month, keyed by forecast spend category.
-
-    Same inclusion rules as forecast category mix: credit-card charges +
-    direct depository spend (not CC payments / transfers / loans).
-    """
+def _month_range(month_start: date) -> tuple[date, date]:
     last_day = monthrange(month_start.year, month_start.month)[1]
-    month_end = date(month_start.year, month_start.month, last_day)
+    return month_start, date(month_start.year, month_start.month, last_day)
 
+
+def classified_month_spend(
+    user_id: int, month_start: date, ctx: ClassifyContext | None = None
+) -> dict[str, dict[str, Any]]:
+    """Itemized spend for one month. Each included txn is in exactly one category."""
+    ctx = ctx or load_classify_context(user_id)
+    _start, month_end = _month_range(month_start)
     accounts = {
         a.id: a
         for a in db.session.scalars(select(Account).where(Account.user_id == user_id)).all()
@@ -126,60 +98,46 @@ def _month_spend_by_category_vendor(
     txns = db.session.scalars(
         select(Transaction).where(
             Transaction.user_id == user_id,
-            Transaction.pending.is_(False),
             Transaction.date >= month_start,
             Transaction.date <= month_end,
         )
     ).all()
 
     buckets: dict[str, dict[str, Any]] = {}
-
     for txn in txns:
-        amount = txn.amount or Decimal("0")
-        if amount <= 0:
-            continue
-
         acct = accounts.get(txn.account_id)
-        acct_type = (acct.type if acct else "").strip().lower()
-        pfc = _pfc(txn)
-        primary = str(pfc.get("primary") or "") if pfc.get("primary") else None
-        detailed = str(pfc.get("detailed") or "") if pfc.get("detailed") else None
-
-        if _is_transfer(txn):
+        outcome = ctx.classify(txn, acct)
+        if not outcome.included or not outcome.category_key:
             continue
-
-        include = False
-        if acct_type == "credit":
-            if should_exclude_spend(primary, detailed):
-                continue
-            include = True
-        elif acct_type == "loan":
-            continue
-        elif counts_as_depository_spend(primary, detailed) and not is_credit_card_payment(
-            primary, detailed
-        ):
-            include = True
-
-        if not include:
-            continue
-
-        key, label = map_spend_category(primary, detailed, txn)
-        if key == "spend:excluded_loan":
-            continue
-
-        bucket = buckets.get(key)
+        amount = txn.amount or Decimal("0")
+        bucket = buckets.get(outcome.category_key)
         if not bucket:
             bucket = {
-                "label": label,
+                "label": outcome.label or category_label(outcome.category_key),
                 "vendors": defaultdict(lambda: Decimal("0")),
                 "spent": Decimal("0"),
+                "transactions": [],
             }
-            buckets[key] = bucket
-
+            buckets[outcome.category_key] = bucket
         vendor = _vendor_name(txn)
         bucket["vendors"][vendor] += amount
         bucket["spent"] += amount
-
+        bucket["transactions"].append(
+            {
+                "id": txn.id,
+                "date": txn.date.isoformat(),
+                "name": txn.name,
+                "merchant_name": txn.merchant_name,
+                "amount": round(float(amount), 2),
+                "account_id": txn.account_id,
+                "reason": outcome.reason,
+                "category_key": outcome.category_key,
+            }
+        )
+    for bucket in buckets.values():
+        bucket["transactions"].sort(key=lambda row: (row["date"], row["id"]), reverse=True)
+        bucket["transaction_count"] = len(bucket["transactions"])
+        bucket["transactions"] = bucket["transactions"][:MAX_TXNS_PER_CATEGORY]
     return buckets
 
 
@@ -188,15 +146,14 @@ def build_monthly_budget(user_id: int, year_month: str | None = None) -> dict[st
     ym = month_start.strftime("%Y-%m")
     today = date.today()
     is_current = month_start.year == today.year and month_start.month == today.month
-
-    spend = _month_spend_by_category_vendor(user_id, month_start)
+    ctx = load_classify_context(user_id)
+    spend = classified_month_spend(user_id, month_start, ctx)
 
     assumptions = {
         row["category_key"]: row
         for row in build_assumptions_view(user_id)
         if row.get("flow_type") == "spend" and row.get("enabled", True)
     }
-
     saved = {
         b.category_key: b
         for b in CategoryBudget.query.filter_by(user_id=user_id).all()
@@ -206,15 +163,14 @@ def build_monthly_budget(user_id: int, year_month: str | None = None) -> dict[st
     categories: list[dict[str, Any]] = []
 
     for key in keys:
-        if key.startswith("channel:") or key == "spend:excluded_loan":
+        if key.startswith("channel:") or not key.startswith("spend:"):
             continue
-
         assump = assumptions.get(key)
         spent_bucket = spend.get(key)
         label = (
             (assump or {}).get("label")
             or (spent_bucket or {}).get("label")
-            or key.replace("spend:", "").replace("_", " ").title()
+            or category_label(key)
         )
         goal_default = float((assump or {}).get("trailing_avg") or 0.0)
         custom = saved.get(key)
@@ -227,6 +183,7 @@ def build_monthly_budget(user_id: int, year_month: str | None = None) -> dict[st
 
         spent = float(spent_bucket["spent"]) if spent_bucket else 0.0
         vendors = _collapse_vendors(spent_bucket["vendors"]) if spent_bucket else []
+        txns = spent_bucket["transactions"] if spent_bucket else []
 
         if spent < 0.01 and goal_default < 1.0 and not goal_is_custom:
             continue
@@ -242,6 +199,8 @@ def build_monthly_budget(user_id: int, year_month: str | None = None) -> dict[st
                 "remaining": round(goal - spent, 2),
                 "over_budget": spent > goal + 0.005 if goal > 0 else False,
                 "vendors": vendors,
+                "transactions": txns,
+                "transaction_count": spent_bucket["transaction_count"] if spent_bucket else 0,
             }
         )
 
@@ -260,16 +219,15 @@ def build_monthly_budget(user_id: int, year_month: str | None = None) -> dict[st
         "total_spent": round(sum(c["spent"] for c in categories), 2),
         "total_goal": round(sum(c["goal"] for c in categories), 2),
         "as_of": today.isoformat(),
+        "spend_categories": [
+            {"key": key, "label": label} for key, label in SPEND_CATEGORIES.items()
+        ],
     }
 
 
 def upsert_budget_goal(
     user_id: int, category_key: str, amount: float | None
 ) -> CategoryBudget | None:
-    """
-    Set a custom monthly budget amount, or clear it (amount=None) to revert
-    to the forecast trailing average default.
-    """
     row = CategoryBudget.query.filter_by(
         user_id=user_id, category_key=category_key
     ).one_or_none()
@@ -292,3 +250,68 @@ def upsert_budget_goal(
         row.amount = Decimal(str(amount))
     db.session.commit()
     return row
+
+
+def recategorize_transaction(
+    user_id: int,
+    transaction_id: int,
+    category_key: str,
+    apply_to: str = "transaction",
+) -> dict[str, Any]:
+    if category_key not in SPEND_CATEGORIES:
+        raise ValueError("Unknown category_key")
+    txn = Transaction.query.filter_by(id=transaction_id, user_id=user_id).first()
+    if not txn:
+        raise ValueError("Transaction not found")
+
+    apply_to = (apply_to or "transaction").strip().lower()
+    if apply_to == "merchant":
+        pattern = normalize_text(txn.merchant_name or txn.name)
+        if not pattern:
+            raise ValueError("No merchant name to apply a rule to")
+        existing = MerchantCategoryRule.query.filter_by(
+            user_id=user_id, pattern=pattern, match_type="exact"
+        ).first()
+        if existing:
+            existing.category_key = category_key
+            existing.enabled = True
+            existing.priority = max(int(existing.priority or 100), 400)
+        else:
+            db.session.add(
+                MerchantCategoryRule(
+                    user_id=user_id,
+                    pattern=pattern,
+                    match_type="exact",
+                    category_key=category_key,
+                    priority=400,
+                    enabled=True,
+                    is_default=False,
+                )
+            )
+        db.session.commit()
+    else:
+        row = TransactionCategoryOverride.query.filter_by(transaction_id=txn.id).first()
+        if row is None:
+            row = TransactionCategoryOverride.query.filter_by(
+                user_id=user_id, plaid_transaction_id=txn.plaid_transaction_id
+            ).first()
+        if row is None:
+            row = TransactionCategoryOverride(user_id=user_id)
+            db.session.add(row)
+        row.category_key = category_key
+        row.transaction_id = txn.id
+        row.plaid_transaction_id = txn.plaid_transaction_id
+        row.account_id = txn.account_id
+        row.amount = txn.amount
+        row.txn_date = txn.date
+        row.name_normalized = normalize_text(txn.merchant_name or txn.name)
+        db.session.commit()
+        attach_override_to_transaction(txn)
+        db.session.commit()
+
+    try:
+        refresh_marts_for_user(user_id)
+    except Exception:
+        db.session.rollback()
+
+    return {"ok": True, "category_key": category_key, "apply_to": apply_to}
