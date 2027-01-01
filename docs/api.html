@@ -88,8 +88,8 @@ body: { "is_hidden": true } | { "keep_duplicate": true }
 GET /api/transactions?limit=100&amp;account_id=
 GET /api/holdings
 GET /api/home/overview
-→ net worth, section pies (cash / investments / retirement / illiquid / liabilities),
-   illiquid portfolio, suspected duplicates
+→ net worth, section bars (cash / investments / retirement / illiquid / liabilities),
+   holdings nested on investment/retirement slices, illiquid portfolio, suspected duplicates
 GET /api/illiquid
 POST /api/illiquid/assets
 PATCH /api/illiquid/assets/{id}

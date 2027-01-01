@@ -7,7 +7,7 @@ import BudgetPage from './BudgetPage'
 import CardOptimizerPage from './CardOptimizerPage'
 import FuturePage from './FuturePage'
 import IlliquidPanel from './IlliquidPanel'
-import SectionPie from './SectionPie'
+import SectionBars from './SectionBars'
 import SubscriptionsPage from './SubscriptionsPage'
 import './App.css'
 
@@ -604,23 +604,30 @@ function HomePage({ onNavigate }) {
           )}
 
           {overview?.sections && (
-            <section className="home-panel" aria-label="Balances by section">
+            <section className="home-panel" aria-label="Asset and liability breakdown">
               <div className="panel-head">
-                <h2>Where it sits</h2>
-                <p>Tap a slice or read the legend — amounts and share of that section.</p>
+                <h2>Asset and Liability Breakdown</h2>
+                <p>Hover a bar for account, institution, amount, and share of that section.</p>
               </div>
-              <div className="section-pies">
-                <SectionPie section={overview.sections.cash} note="Checking, savings, cash." />
-                <SectionPie
+              <div className="section-bars-grid">
+                <SectionBars section={overview.sections.cash} note="Checking, savings, cash." />
+                <SectionBars
                   section={overview.sections.investments}
-                  note="Taxable brokerage. Retirement lives next door."
+                  note="Taxable brokerage. Expand an account for holdings."
                 />
-                <SectionPie section={overview.sections.retirement} />
-                <SectionPie
+                <SectionBars
+                  section={overview.sections.retirement}
+                  note="401k and other retirement accounts. Expand for holdings."
+                />
+                <SectionBars
                   section={overview.sections.illiquid}
                   note="Held private shares and other manual marks only."
                 />
-                <SectionPie section={overview.sections.liabilities} note="What you owe." />
+                <SectionBars
+                  section={overview.sections.liabilities}
+                  tone="liability"
+                  note="What you owe."
+                />
               </div>
             </section>
           )}
