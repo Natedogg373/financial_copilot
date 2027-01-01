@@ -8,6 +8,12 @@ from app.models.core import (
     InvestmentHolding,
     CreditLiability,
 )
+from app.models.illiquid import (
+    IlliquidAsset,
+    IlliquidValuation,
+    IlliquidLot,
+    EquityGrant,
+)
 from app.models.mart import (
     AccountBalanceDaily,
     SpendingByCategoryMonthly,
@@ -31,6 +37,10 @@ __all__ = [
     "Security",
     "InvestmentHolding",
     "CreditLiability",
+    "IlliquidAsset",
+    "IlliquidValuation",
+    "IlliquidLot",
+    "EquityGrant",
     "AccountBalanceDaily",
     "SpendingByCategoryMonthly",
     "NetWorthSnapshot",

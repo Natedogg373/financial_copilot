@@ -15,6 +15,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.models import Account, Transaction
+from app.services.account_buckets import is_counted
 from app.services.forecast.categories import (
     INTERNAL_TRANSFER_DETAILED,
     is_credit_card_payment,
@@ -507,6 +508,7 @@ def detect_recurring(user_id: int, as_of: date | None = None) -> dict[str, Any]:
     accounts = {
         a.id: a
         for a in Account.query.filter_by(user_id=user_id, is_active=True).all()
+        if is_counted(a)
     }
 
     raw_txns = (
@@ -523,7 +525,9 @@ def detect_recurring(user_id: int, as_of: date | None = None) -> dict[str, Any]:
     views: list[_TxnView] = []
     for txn in raw_txns:
         acct = accounts.get(txn.account_id)
-        acct_type = acct.type if acct else None
+        if not acct:
+            continue
+        acct_type = acct.type
         if _should_skip(txn, acct_type):
             continue
         primary, detailed = _pfc(txn)

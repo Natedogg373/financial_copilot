@@ -34,6 +34,7 @@ def net_worth():
                 "assets": _num(latest.assets),
                 "liquid_assets": _num(latest.liquid_assets),
                 "retirement_assets": _num(latest.retirement_assets),
+                "illiquid_assets": _num(getattr(latest, "illiquid_assets", 0) or 0),
                 "liabilities": _num(latest.liabilities),
                 "net_worth": _num(latest.net_worth),
             }
@@ -45,6 +46,7 @@ def net_worth():
                     "assets": _num(r.assets),
                     "liquid_assets": _num(r.liquid_assets),
                     "retirement_assets": _num(r.retirement_assets),
+                    "illiquid_assets": _num(getattr(r, "illiquid_assets", 0) or 0),
                     "liabilities": _num(r.liabilities),
                     "net_worth": _num(r.net_worth),
                 }

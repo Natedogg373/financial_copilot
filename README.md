@@ -2,7 +2,7 @@
 
 Local **bring-your-own-key (BYOK)** personal finance app: **Plaid Link → Postgres → Flask API → React UI**.
 
-- **Home** — link institutions, sync accounts/transactions, inspect balances
+- **Home** — link institutions, sync accounts/transactions, inspect balances, hide duplicates, track illiquid assets (held private shares at FMV; unexercised options are $0)
 - **Future** — project spend, income, liquid cash, and retirement
 - **Subscriptions** — recurring merchants inferred from transaction history
 - **Card optimizer** — rank catalog cards against your spend and wallet
@@ -142,7 +142,8 @@ Local `docker compose` + Vite proxy is unchanged: leave `APP_PASSWORD` empty.
 
 - Plaid: link-token (new or update-mode), exchange, reconnect, items, soft disconnect
 - Sync: item / all / marts / webhook
-- Reads: accounts, transactions, holdings, marts
+- Reads: accounts (incl. hide / keep-duplicate), transactions, holdings, home overview, marts
+- Illiquid: generic manual assets (`core.illiquid_assets` / valuations / lots); option grants are reference-only
 - Forecast: chart, assumptions, retirement, insertions
 - Cards: spend-profile, wallet-suggestions
 - Recurring: subscription-style merchant summary
@@ -156,6 +157,39 @@ See [docs/api.html](docs/api.html) for details.
 3. Restart the API and **re-Link** real institutions (sandbox Items do not carry over)
 
 Details: [docs/sandbox-to-prod.html](docs/sandbox-to-prod.html).
+
+## Manual illiquid assets (SQL)
+
+Illiquid is generic — private equity today, home value later — and **only held/exercised quantity or a lump-sum mark counts**. Option grants can be stored for expiration tracking but add **$0**. Do not commit real holdings; insert locally:
+
+```sql
+-- Private company: 1,000 held shares × $4.25 FMV = $4,250 in net worth
+INSERT INTO core.illiquid_assets (user_id, kind, name, legal_name)
+VALUES (1, 'private_equity', 'Example Co.', 'Example Co. Inc.');
+
+INSERT INTO core.illiquid_valuations (user_id, asset_id, as_of_date, price_per_unit, notes)
+VALUES (1, 1, '2026-12-31', 4.25, '409A example');
+
+INSERT INTO core.illiquid_lots (user_id, asset_id, quantity, cost_basis, acquired_notes)
+VALUES (1, 1, 1000, 1200, 'Early exercise');
+
+-- Optional: grants for expiration only (not valued)
+INSERT INTO core.equity_grants (
+  user_id, asset_id, grant_code, grant_type, total_shares, vested_shares,
+  exercised_shares, strike_price, expiration_date
+) VALUES (1, 1, 'ISO-1', 'ISO', 5000, 2500, 0, 1.10, '2028-06-01');
+
+-- Home (later): lump-sum mark, no lots. Mortgage liability is not modeled yet.
+INSERT INTO core.illiquid_assets (user_id, kind, name)
+VALUES (1, 'real_estate', 'Primary residence');
+INSERT INTO core.illiquid_valuations (user_id, asset_id, as_of_date, total_value)
+VALUES (1, 2, '2026-12-01', 450000);
+
+-- Hide a duplicate Plaid account from totals (UI: account → Hide from totals)
+UPDATE core.accounts SET is_hidden = true WHERE id = 42;
+```
+
+After SQL inserts, run **Sync all** or `POST /api/sync/marts` so Home net worth picks up the new marks.
 
 ## Notes
 

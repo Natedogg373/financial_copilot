@@ -46,6 +46,32 @@ export const api = {
       method: 'DELETE',
     }),
   listAccounts: () => request('/api/accounts'),
+  patchAccount: (id, body) =>
+    request(`/api/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  homeOverview: () => request('/api/home/overview'),
+  listIlliquid: () => request('/api/illiquid'),
+  createIlliquidAsset: (body) =>
+    request('/api/illiquid/assets', { method: 'POST', body: JSON.stringify(body) }),
+  updateIlliquidAsset: (id, body) =>
+    request(`/api/illiquid/assets/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteIlliquidAsset: (id) => request(`/api/illiquid/assets/${id}`, { method: 'DELETE' }),
+  upsertIlliquidValuation: (assetId, body) =>
+    request(`/api/illiquid/assets/${assetId}/valuations`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  createIlliquidLot: (assetId, body) =>
+    request(`/api/illiquid/assets/${assetId}/lots`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteIlliquidLot: (id) => request(`/api/illiquid/lots/${id}`, { method: 'DELETE' }),
+  createEquityGrant: (assetId, body) =>
+    request(`/api/illiquid/assets/${assetId}/grants`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteEquityGrant: (id) => request(`/api/illiquid/grants/${id}`, { method: 'DELETE' }),
   listTransactions: (limit = 25) => request(`/api/transactions?limit=${limit}`),
   netWorth: () => request('/api/mart/net-worth'),
   spending: () => request('/api/mart/spending'),

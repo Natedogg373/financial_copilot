@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
 
+from app.extensions import db
 from app.models import Account, InvestmentHolding, PlaidItem, Security, Transaction
+from app.services.account_buckets import home_section, is_counted, is_suspected_duplicate
 from app.services.bootstrap import current_user_id
+from app.services.duplicates import duplicate_payload
+from app.services.mart_refresh import refresh_marts_for_user
 
 bp = Blueprint("accounts", __name__)
 
@@ -12,33 +16,63 @@ def _num(v):
     return float(v) if v is not None else None
 
 
+def _account_json(account: Account, items: dict, accounts_by_id: dict) -> dict:
+    item = items.get(account.item_id)
+    return {
+        "id": account.id,
+        "name": account.name,
+        "official_name": account.official_name,
+        "mask": account.mask,
+        "type": account.type,
+        "subtype": account.subtype,
+        "currency": account.currency,
+        "current_balance": _num(account.current_balance),
+        "available_balance": _num(account.available_balance),
+        "credit_limit": _num(account.credit_limit),
+        "institution_name": item.institution_name if item else None,
+        "item_id": account.item_id,
+        "updated_at": account.updated_at.isoformat() if account.updated_at else None,
+        "is_hidden": bool(account.is_hidden),
+        "keep_duplicate": bool(account.keep_duplicate),
+        "suspected_duplicate_of_id": account.suspected_duplicate_of_id,
+        "suspected_duplicate": is_suspected_duplicate(account),
+        "counted": is_counted(account),
+        "home_section": home_section(account),
+        "duplicate_of": duplicate_payload(account, accounts_by_id, items),
+    }
+
+
 @bp.get("/accounts")
 def list_accounts():
     user_id = current_user_id()
     accounts = Account.query.filter_by(user_id=user_id, is_active=True).order_by(Account.id).all()
     items = {i.id: i for i in PlaidItem.query.filter_by(user_id=user_id).all()}
-    return jsonify(
-        {
-            "accounts": [
-                {
-                    "id": a.id,
-                    "name": a.name,
-                    "official_name": a.official_name,
-                    "mask": a.mask,
-                    "type": a.type,
-                    "subtype": a.subtype,
-                    "currency": a.currency,
-                    "current_balance": _num(a.current_balance),
-                    "available_balance": _num(a.available_balance),
-                    "credit_limit": _num(a.credit_limit),
-                    "institution_name": (items.get(a.item_id).institution_name if items.get(a.item_id) else None),
-                    "item_id": a.item_id,
-                    "updated_at": a.updated_at.isoformat() if a.updated_at else None,
-                }
-                for a in accounts
-            ]
-        }
-    )
+    by_id = {a.id: a for a in accounts}
+    return jsonify({"accounts": [_account_json(a, items, by_id) for a in accounts]})
+
+
+@bp.patch("/accounts/<int:account_id>")
+def patch_account(account_id: int):
+    user_id = current_user_id()
+    account = Account.query.filter_by(id=account_id, user_id=user_id).first()
+    if not account:
+        return jsonify({"error": "Account not found"}), 404
+    body = request.get_json(silent=True) or {}
+    if "is_hidden" in body:
+        account.is_hidden = bool(body["is_hidden"])
+    if "keep_duplicate" in body:
+        account.keep_duplicate = bool(body["keep_duplicate"])
+        if account.keep_duplicate:
+            account.is_hidden = False
+    db.session.commit()
+    try:
+        refresh_marts_for_user(user_id)
+    except Exception:
+        db.session.rollback()
+    items = {i.id: i for i in PlaidItem.query.filter_by(user_id=user_id).all()}
+    accounts = Account.query.filter_by(user_id=user_id, is_active=True).all()
+    by_id = {a.id: a for a in accounts}
+    return jsonify({"account": _account_json(account, items, by_id)})
 
 
 @bp.get("/transactions")

@@ -40,7 +40,7 @@
         │  /api  (Vite proxy → Flask)
         ▼
 Flask blueprints
-  plaid · sync · accounts · mart · forecast · cards · recurring
+  plaid · sync · accounts · home · illiquid · mart · forecast · cards · recurring
         │
         ├── Plaid API (link, exchange, transactions, holdings)
         └── Postgres
@@ -54,7 +54,7 @@ Flask blueprints
           <thead><tr><th>Piece</th><th>Role</th></tr></thead>
           <tbody>
             <tr><td>React UI</td><td>Four tabs: link/sync/inspect (Home), projections (Future), recurring payments (Subscriptions), rewards ranking (Card optimizer)</td></tr>
-            <tr><td>Flask API</td><td>Blueprints for Plaid, sync, accounts, marts, forecast, cards, recurring; CORS for the Vite origin</td></tr>
+            <tr><td>Flask API</td><td>Blueprints for Plaid, sync, accounts, home overview, illiquid, marts, forecast, cards, recurring; CORS for the Vite origin</td></tr>
             <tr><td>Plaid client</td><td>Link token, exchange, accounts, transactions sync, investments holdings</td></tr>
             <tr><td>Ingest service</td><td>Archive to <code>raw</code>, upsert <code>core</code>, trigger mart refresh</td></tr>
             <tr><td>Forecast services</td><td>Compose history + projections from core/mart + user overrides</td></tr>
@@ -74,7 +74,7 @@ Flask blueprints
             <li>Immediate <code>sync_item</code>: accounts → transactions sync (cursor; skipped if the product is not on the Item) → holdings (if available).</li>
             <li>Each Plaid response is stored in <code>raw.payloads</code>.</li>
             <li>Normalized upserts land in <code>core.*</code>; transaction cursor in <code>raw.sync_cursors</code>.</li>
-            <li><code>refresh_marts_for_user</code> rebuilds balances, spending, net worth, cashflow (active accounts only for live net worth).</li>
+            <li><code>refresh_marts_for_user</code> rebuilds balances, spending, net worth, cashflow (active, not-hidden, not-unconfirmed-duplicate accounts; plus illiquid held lots / lump-sum marks).</li>
             <li>Manual re-sync via <code>POST /api/sync/{item_id}</code> or <code>/api/sync/all</code> (all non-disconnected items, including <code>sync_error</code>).</li>
             <li>Disconnect via <code>DELETE /api/plaid/items/{item_id}</code> (soft: keep history). <code>?purge=true</code> deletes local rows only after Plaid remove succeeds.</li>
             <li><code>POST /api/sync/webhook</code> stores the payload, applies ITEM repair codes, and can trigger sync.</li>
