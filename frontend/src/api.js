@@ -39,12 +39,14 @@ async function parseResponseBody(res) {
 }
 
 async function request(path, options = {}) {
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData
+  const headers = { ...(options.headers || {}) }
+  if (!isForm && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json'
+  }
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
     ...options,
+    headers,
   })
   const data = await parseResponseBody(res)
   if (!res.ok) {
@@ -143,4 +145,18 @@ export const api = {
     request('/api/budget/goals', { method: 'PUT', body: JSON.stringify(body) }),
   recategorizeBudget: (body) =>
     request('/api/budget/recategorize', { method: 'POST', body: JSON.stringify(body) }),
+  taxOverview: () => request('/api/tax/overview'),
+  taxYear: (year) => request(`/api/tax/years/${year}`),
+  updateTaxDocument: (id, body) =>
+    request(`/api/tax/documents/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  uploadTaxDocumentFile: (id, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request(`/api/tax/documents/${id}/file`, {
+      method: 'PUT',
+      headers: {},
+      body: form,
+    })
+  },
+  taxDocumentFileUrl: (id) => `${API_BASE}/api/tax/documents/${id}/file`,
 }

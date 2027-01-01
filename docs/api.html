@@ -18,6 +18,7 @@
         <p class="nav-group">Features</p>
         <a href="card-optimizer.html">Card optimizer</a>
         <a href="future-forecast.html">Future / forecast</a>
+        <a href="taxes.html">Taxes</a>
         <p class="nav-group">Under the hood</p>
         <a href="architecture.html">Architecture</a>
         <a href="data-model.html">Data model</a>
@@ -133,6 +134,29 @@ POST /api/forecast/insertions
 body: { "name", "amount", "start_date", "flow_type"?, "amount_mode"?, "end_date"?, ... }
 DELETE /api/forecast/insertions/{id}</pre>
           <p>See <a href="future-forecast.html">Future / forecast</a> for how these fit the UI.</p>
+        </div>
+      </details>
+
+      <details class="dig" open>
+        <summary>Dig deeper — Taxes</summary>
+        <div class="dig-body">
+          <pre>GET  /api/tax/overview
+GET  /api/tax/years
+GET  /api/tax/years/{year}
+PUT  /api/tax/years/{year}
+POST /api/tax/years
+POST /api/tax/years/{year}/documents          # JSON or multipart (file=)
+PATCH /api/tax/documents/{id}
+PUT  /api/tax/documents/{id}/file             # multipart file=
+GET  /api/tax/documents/{id}/file             # streams the stored bytes
+DELETE /api/tax/documents/{id}
+POST /api/tax/years/{year}/items
+PUT  /api/tax/items/{id}
+DELETE /api/tax/items/{id}
+POST /api/tax/years/{year}/exercises
+PUT  /api/tax/exercises/{id}
+DELETE /api/tax/exercises/{id}</pre>
+          <p>Writes use the existing app-password session. See <a href="taxes.html">Taxes</a> for curl examples. Synthetic fixtures only — no real taxpayer data in the repo.</p>
         </div>
       </details>
 

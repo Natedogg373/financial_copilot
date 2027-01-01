@@ -36,6 +36,14 @@ describe('AppNav', () => {
     expect(onNavigate).toHaveBeenCalledWith('home')
   })
 
+  it('includes Taxes in the section list', () => {
+    render(<AppNav current="taxes" onNavigate={() => {}} />)
+
+    const desktopNav = document.querySelector('.topnav-tabs')
+    const taxes = within(desktopNav).getByRole('button', { name: 'Taxes' })
+    expect(taxes).toHaveAttribute('aria-current', 'page')
+  })
+
   it('exposes a compact menu with the same sections', () => {
     const onNavigate = vi.fn()
     render(<AppNav current="home" onNavigate={onNavigate} />)

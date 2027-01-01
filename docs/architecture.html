@@ -18,6 +18,7 @@
         <p class="nav-group">Features</p>
         <a href="card-optimizer.html">Card optimizer</a>
         <a href="future-forecast.html">Future / forecast</a>
+        <a href="taxes.html">Taxes</a>
         <p class="nav-group">Under the hood</p>
         <a href="architecture.html" class="active">Architecture</a>
         <a href="data-model.html">Data model</a>
@@ -40,12 +41,13 @@
         │  /api  (Vite proxy → Flask)
         ▼
 Flask blueprints
-  plaid · sync · accounts · home · illiquid · mart · forecast · cards · recurring
+  plaid · sync · accounts · home · illiquid · mart · forecast · tax · cards · recurring
         │
         ├── Plaid API (link, exchange, transactions, holdings)
         └── Postgres
               raw → core → mart
-              forecast (assumptions, insertions, retirement)</pre>
+              forecast (assumptions, insertions, retirement)
+              tax (years, documents, items, ISO exercises)</pre>
       </section>
 
       <section>
@@ -53,13 +55,13 @@ Flask blueprints
         <table>
           <thead><tr><th>Piece</th><th>Role</th></tr></thead>
           <tbody>
-            <tr><td>React UI</td><td>Four tabs: link/sync/inspect (Home), projections (Future), recurring payments (Subscriptions), rewards ranking (Card optimizer)</td></tr>
-            <tr><td>Flask API</td><td>Blueprints for Plaid, sync, accounts, home overview, illiquid, marts, forecast, cards, recurring; CORS for the Vite origin</td></tr>
+            <tr><td>React UI</td><td>Tabs: Home, Budget, Taxes, Future, Subscriptions, Card optimizer</td></tr>
+            <tr><td>Flask API</td><td>Blueprints for Plaid, sync, accounts, home overview, illiquid, marts, forecast, tax, cards, recurring; CORS for the Vite origin</td></tr>
             <tr><td>Plaid client</td><td>Link token, exchange, accounts, transactions sync, investments holdings</td></tr>
             <tr><td>Ingest service</td><td>Archive to <code>raw</code>, upsert <code>core</code>, trigger mart refresh</td></tr>
             <tr><td>Forecast services</td><td>Compose history + projections from core/mart + user overrides</td></tr>
             <tr><td>Card services</td><td>Spend-profile averages + wallet name matching against the catalog</td></tr>
-            <tr><td>Postgres</td><td>Schemas: <code>raw</code>, <code>core</code>, <code>mart</code>, <code>forecast</code></td></tr>
+            <tr><td>Postgres</td><td>Schemas: <code>raw</code>, <code>core</code>, <code>mart</code>, <code>forecast</code>, <code>tax</code></td></tr>
           </tbody>
         </table>
       </section>

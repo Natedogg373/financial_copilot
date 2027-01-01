@@ -8,6 +8,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning foll
 
 ### Added
 
+- **Taxes** tab: prep the current filing year (forms checklist, readiness, ISO/AMT bargain table, open questions) and a quiet archive of prior years. Files live in Postgres `tax` (`bytea`, 25 MB cap, sha256) so nightly DB backups cover them. UI is read-first; the assistant writes via `/api/tax/*` behind the app-password session.
 - Future **Net worth** forecast: stacked cash + taxable brokerage + retirement + illiquid − liabilities, starting at today’s Home net worth. Illiquid (and liabilities) stay at the latest mark unless you set growth; brokerage defaults to the same 9% S&P-style assumption as retirement. Overrides live on `forecast.category_assumptions` as `nw:brokerage`, `nw:illiquid`, `nw:liabilities`.
 - Home **Asset and Liability Breakdown** uses horizontal bars (hover for account, institution, amount, %) with a collapsed account-details list. Investment and retirement accounts expand to per-holding ticker/name, quantity, value, and %. Illiquid stays collapsed by default with its total in the header (still in net worth); grant/lot/valuation editors are off the normal view, with a small Add illiquid asset entry point.
 - Persistent app header with a top-left **← Portfolio** link (same tab → `https://nates-portfolio.pages.dev`), in-app section navigation with an active `aria-current="page"` state, a compact phone menu, and the same Portfolio link on the `APP_PASSWORD` login page

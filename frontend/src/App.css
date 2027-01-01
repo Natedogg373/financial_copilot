@@ -790,6 +790,7 @@ body {
   color: inherit;
   cursor: pointer;
   padding: 0;
+  font: inherit;
 }
 
 .disclosure-head h2 {
@@ -2594,5 +2595,405 @@ body {
 @media (max-width: 1100px) {
   .overview-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.tax-hero .lede {
+  max-width: 34rem;
+  color: var(--muted);
+}
+
+.tax-year-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.5rem 0 1.25rem;
+}
+
+.tax-header-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  align-items: flex-end;
+  padding: 1.1rem 1.2rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  margin-bottom: 1.5rem;
+}
+
+.tax-header-card h2 {
+  margin: 0.1rem 0 0.35rem;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 1.7rem;
+}
+
+.tax-eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tax-meter {
+  min-width: 12rem;
+  flex: 0 1 16rem;
+}
+
+.tax-meter strong {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 0.92rem;
+  text-align: right;
+}
+
+.tax-meter-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: rgba(44, 74, 58, 0.1);
+  overflow: hidden;
+}
+
+.tax-meter-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.tax-refund {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--moss);
+}
+
+.tax-refund.owed {
+  color: var(--danger);
+}
+
+.tax-form-group {
+  margin-top: 1rem;
+}
+
+.tax-form-group h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tax-forms ul,
+.tax-questions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tax-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem auto;
+  gap: 0.65rem 1rem;
+  align-items: center;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tax-form-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.tax-form-copy strong {
+  font-size: 0.98rem;
+}
+
+.tax-form-date {
+  text-align: right;
+  color: var(--muted);
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.tax-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.tax-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--moss);
+  text-decoration: none;
+  font-size: 0.95rem;
+}
+
+.tax-matters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.tax-matter {
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.tax-matter-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0.75rem 0.9rem;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.tax-matter-copy {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.tax-matter-copy strong {
+  font-size: 0.98rem;
+}
+
+.tax-sev-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #8aaa90;
+  flex: 0 0 auto;
+}
+
+.tax-sev-watch .tax-sev-dot {
+  background: #c4a35a;
+}
+
+.tax-sev-important .tax-sev-dot {
+  background: var(--danger);
+}
+
+.tax-matter-body {
+  padding: 0 0.95rem 0.9rem 2.1rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.tax-md p {
+  margin: 0 0 0.55rem;
+}
+
+.tax-md p:last-child {
+  margin-bottom: 0;
+}
+
+.tax-iso-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  margin-top: 0.65rem;
+}
+
+.tax-iso-table th,
+.tax-iso-table td {
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tax-iso-table th {
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.tax-iso-table .num,
+.tax-iso-table th.num {
+  text-align: right;
+}
+
+.tax-iso-table tfoot td {
+  border-bottom: 0;
+  font-weight: 600;
+  color: var(--ink);
+  padding-top: 0.55rem;
+}
+
+.tax-iso-stack {
+  display: none;
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0;
+}
+
+.tax-iso-stack li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tax-iso-stack li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.tax-iso-stack-total {
+  border-bottom: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.tax-questions li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tax-archive {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  border-left: 1px solid var(--line);
+}
+
+.tax-archive li button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: baseline;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.55rem 0 0.55rem 1rem;
+  position: relative;
+  font: inherit;
+}
+
+.tax-archive li button::before {
+  content: '';
+  position: absolute;
+  left: -0.29rem;
+  top: 0.95rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.tax-archive-year {
+  font-weight: 600;
+  color: var(--moss);
+}
+
+.tax-archive-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.tax-archive-amt {
+  color: var(--moss);
+  font-size: 0.92rem;
+}
+
+.tax-empty {
+  max-width: 28rem;
+}
+
+@media (max-width: 720px) {
+  .tax-header-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tax-meter {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .tax-meter strong {
+    text-align: left;
+  }
+
+  .tax-form-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'copy actions'
+      'date actions';
+  }
+
+  .tax-form-copy {
+    grid-area: copy;
+  }
+
+  .tax-form-date {
+    grid-area: date;
+    text-align: left;
+  }
+
+  .tax-form-actions {
+    grid-area: actions;
+  }
+
+  .tax-matter-copy {
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .tax-matter-body {
+    padding-left: 0.95rem;
+  }
+
+  .tax-iso-desktop {
+    display: none;
+  }
+
+  .tax-iso-stack {
+    display: block;
+  }
+
+  .tax-archive li button {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+  }
+
+  .tax-archive-amt {
+    grid-column: 2;
   }
 }

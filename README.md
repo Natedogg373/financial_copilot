@@ -38,6 +38,7 @@ Open [`docs/index.html`](docs/index.html) in a browser (static HTML; not served 
 | [Setup](docs/setup.html) | [Sandbox → prod](docs/sandbox-to-prod.html) |
 | [Card optimizer](docs/card-optimizer.html) | Prefill API + browser ranking |
 | [Future / forecast](docs/future-forecast.html) | Assumptions, insertions, retirement |
+| [Taxes](docs/taxes.html) | Filing-year prep + prior-year archive |
 
 ## Quick start (Docker)
 
@@ -146,6 +147,7 @@ Local `docker compose` + Vite proxy is unchanged: leave `APP_PASSWORD` empty.
 - Reads: accounts (incl. hide / keep-duplicate), transactions, holdings, home overview, marts
 - Illiquid: generic manual assets (`core.illiquid_assets` / valuations / lots); option grants are reference-only
 - Forecast: chart, assumptions, retirement, insertions
+- Tax: years, documents (upload/download), items, ISO exercises
 - Budget: monthly actuals, goals, recategorize (one charge or merchant)
 - Cards: spend-profile, wallet-suggestions
 - Recurring: subscription-style merchant summary

@@ -72,6 +72,7 @@ def db_app(app_factory, monkeypatch):
                     "core": None,
                     "mart": None,
                     "forecast": None,
+                    "tax": None,
                 }
             },
         },
