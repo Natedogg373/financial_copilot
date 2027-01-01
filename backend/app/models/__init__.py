@@ -20,6 +20,7 @@ from app.models.mart import (
     NetWorthSnapshot,
     CashflowMonthly,
 )
+from app.models.categorize import MerchantCategoryRule, TransactionCategoryOverride
 from app.models.forecast import (
     CategoryAssumption,
     CategoryBudget,
@@ -45,6 +46,8 @@ __all__ = [
     "SpendingByCategoryMonthly",
     "NetWorthSnapshot",
     "CashflowMonthly",
+    "MerchantCategoryRule",
+    "TransactionCategoryOverride",
     "CategoryAssumption",
     "CategoryBudget",
     "PlanInsertion",

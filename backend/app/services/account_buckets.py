@@ -113,7 +113,12 @@ def home_section(account: Account) -> str:
 
 
 def is_counted(account: Account) -> bool:
-    """Whether this account contributes to net worth, pies, and spend marts."""
+    """Whether this account contributes to live net worth and pies.
+
+    Spend analysis (budget, forecast category history, spending marts) uses
+    ``is_hidden_or_unconfirmed_duplicate`` instead so soft-disconnected
+    accounts still contribute historical transactions.
+    """
     if not account.is_active:
         return False
     if getattr(account, "is_hidden", False):
@@ -130,3 +135,12 @@ def is_suspected_duplicate(account: Account) -> bool:
         getattr(account, "suspected_duplicate_of_id", None)
         and not getattr(account, "keep_duplicate", False)
     )
+
+
+def is_hidden_or_unconfirmed_duplicate(account: Account | None) -> bool:
+    """Spend analysis filter. Does not use is_active — disconnected Items keep history."""
+    if account is None:
+        return False
+    if getattr(account, "is_hidden", False):
+        return True
+    return is_suspected_duplicate(account)

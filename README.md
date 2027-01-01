@@ -3,6 +3,7 @@
 Local **bring-your-own-key (BYOK)** personal finance app: **Plaid Link → Postgres → Flask API → React UI**.
 
 - **Home** — link institutions, sync accounts/transactions, inspect balances, hide duplicates, track illiquid assets (held private shares at FMV; unexercised options are $0)
+- **Budget** — monthly spend vs goals; recategorize a charge or apply a merchant rule
 - **Future** — project spend, income, liquid cash, and retirement
 - **Subscriptions** — recurring merchants inferred from transaction history
 - **Card optimizer** — rank catalog cards against your spend and wallet
@@ -145,6 +146,7 @@ Local `docker compose` + Vite proxy is unchanged: leave `APP_PASSWORD` empty.
 - Reads: accounts (incl. hide / keep-duplicate), transactions, holdings, home overview, marts
 - Illiquid: generic manual assets (`core.illiquid_assets` / valuations / lots); option grants are reference-only
 - Forecast: chart, assumptions, retirement, insertions
+- Budget: monthly actuals, goals, recategorize (one charge or merchant)
 - Cards: spend-profile, wallet-suggestions
 - Recurring: subscription-style merchant summary
 
@@ -190,6 +192,34 @@ UPDATE core.accounts SET is_hidden = true WHERE id = 42;
 ```
 
 After SQL inserts, run **Sync all** or `POST /api/sync/marts` so Home net worth picks up the new marks.
+
+## Merchant category rules (SQL)
+
+Budget, forecast category history, and the spending mart share one classifier. Rules live in `core.merchant_category_rules` (unique on `user_id, pattern, match_type`). Overrides for a single charge live in `core.transaction_category_overrides` and are **not** Plaid fields — sync upserts cannot erase them.
+
+Category keys: `spend:groceries`, `spend:dining`, `spend:housing`, `spend:transportation`, `spend:travel`, `spend:entertainment`, `spend:medical`, `spend:fees`, `spend:general`. `match_type` is `exact` or `contains` (`*` is a wildcard; contains uses word boundaries).
+
+```sql
+-- History + future: "Example Market" → Groceries
+INSERT INTO core.merchant_category_rules
+  (user_id, pattern, match_type, category_key, priority, enabled, is_default)
+VALUES
+  (1, 'example market', 'contains', 'spend:groceries', 200, true, false)
+ON CONFLICT (user_id, pattern, match_type) DO UPDATE
+SET category_key = EXCLUDED.category_key,
+    enabled = true,
+    priority = EXCLUDED.priority,
+    updated_at = now();
+
+-- One charge only (use core.transactions.id and plaid_transaction_id)
+INSERT INTO core.transaction_category_overrides
+  (user_id, transaction_id, plaid_transaction_id, account_id, amount, txn_date,
+   name_normalized, category_key)
+VALUES
+  (1, 123, 'synthetic-plaid-id', 10, 12.34, '2027-01-02', 'example market', 'spend:dining');
+```
+
+Budget recomputes on read. Refresh marts with `POST /api/sync/marts` (or Sync all) after SQL so `mart.spending_by_category_monthly` matches. Default rules are seeded per user on boot; they are data, not hard-coded onto transactions.
 
 ## Notes
 

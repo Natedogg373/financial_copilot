@@ -62,9 +62,11 @@ function VendorTooltip({ active, payload }) {
   )
 }
 
-function CategoryBudgetRow({ category, onSaveGoal }) {
+function CategoryBudgetRow({ category, spendCategories, onSaveGoal, onRecategorize }) {
   const [draft, setDraft] = useState(String(Math.round(category.goal)))
   const [saving, setSaving] = useState(false)
+  const [openTxns, setOpenTxns] = useState(false)
+  const [drafts, setDrafts] = useState({})
 
   useEffect(() => {
     setDraft(String(Math.round(category.goal)))
@@ -266,6 +268,74 @@ function CategoryBudgetRow({ category, onSaveGoal }) {
       ) : (
         <p className="meta budget-empty-vendors">No spend in this category yet this month.</p>
       )}
+
+      {category.transactions?.length > 0 ? (
+        <div className="budget-txns">
+          <button
+            type="button"
+            className="disclosure panel-toggle"
+            aria-expanded={openTxns}
+            onClick={() => setOpenTxns((v) => !v)}
+          >
+            <span className={`chevron ${openTxns ? 'open' : ''}`} aria-hidden>
+              ▸
+            </span>
+            <span className="disclosure-copy">
+              <strong>Transactions</strong>
+              <span className="meta">
+                {category.transaction_count} this month · recategorize one charge or the merchant
+              </span>
+            </span>
+          </button>
+          {openTxns ? (
+            <ul className="budget-txn-list">
+              {category.transactions.map((txn) => {
+                const nextKey = drafts[txn.id] ?? category.category_key
+                return (
+                  <li key={txn.id}>
+                    <div>
+                      <strong>{txn.merchant_name || txn.name || 'Charge'}</strong>
+                      <span className="meta">{txn.date}</span>
+                    </div>
+                    <strong className="balance">{formatMoney(txn.amount)}</strong>
+                    <div className="budget-recat">
+                      <select
+                        value={nextKey}
+                        onChange={(e) =>
+                          setDrafts((prev) => ({ ...prev, [txn.id]: e.target.value }))
+                        }
+                        aria-label={`Category for ${txn.merchant_name || txn.name}`}
+                      >
+                        {(spendCategories || []).map((opt) => (
+                          <option key={opt.key} value={opt.key}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn small"
+                        disabled={saving || nextKey === category.category_key}
+                        onClick={() => onRecategorize(txn.id, nextKey, 'transaction')}
+                      >
+                        This charge
+                      </button>
+                      <button
+                        type="button"
+                        className="btn small"
+                        disabled={saving || nextKey === category.category_key}
+                        onClick={() => onRecategorize(txn.id, nextKey, 'merchant')}
+                      >
+                        This merchant
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   )
 }
@@ -299,6 +369,19 @@ export default function BudgetPage() {
     await load(yearMonth)
   }
 
+  const recategorize = async (transactionId, categoryKey, applyTo) => {
+    try {
+      await api.recategorizeBudget({
+        transaction_id: transactionId,
+        category_key: categoryKey,
+        apply_to: applyTo,
+      })
+      await load(yearMonth)
+    } catch (err) {
+      setError(err.message || 'Failed to recategorize')
+    }
+  }
+
   return (
     <div className="page future-page budget-page">
       <header className="future-hero">
@@ -306,7 +389,8 @@ export default function BudgetPage() {
         <h1>Budget tracker</h1>
         <p className="lede">
           Track spending against each forecast category. Bars stack by merchant; the
-          marker is your monthly goal (defaults to the forecast average).
+          marker is your monthly goal. Expand a category to recategorize a charge or
+          apply the category to that merchant going forward.
         </p>
       </header>
 
@@ -367,7 +451,9 @@ export default function BudgetPage() {
                 <CategoryBudgetRow
                   key={cat.category_key}
                   category={cat}
+                  spendCategories={data.spend_categories}
                   onSaveGoal={saveGoal}
+                  onRecategorize={recategorize}
                 />
               ))}
             </div>

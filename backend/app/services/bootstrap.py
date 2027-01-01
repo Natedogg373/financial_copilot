@@ -10,10 +10,12 @@ def ensure_default_user() -> User:
 
     user = db.session.get(User, user_id)
     if user:
+        _seed_default_rules(user.id)
         return user
 
     by_email = User.query.filter_by(email=email).first()
     if by_email:
+        _seed_default_rules(by_email.id)
         return by_email
 
     # Create with explicit id for deterministic single-user mode
@@ -26,7 +28,17 @@ def ensure_default_user() -> User:
         user = User.query.filter_by(email=email).first() or db.session.get(User, user_id)
         if not user:
             raise
+    _seed_default_rules(user.id)
     return user
+
+
+def _seed_default_rules(user_id: int) -> None:
+    try:
+        from app.services.classify import ensure_default_merchant_rules
+
+        ensure_default_merchant_rules(user_id)
+    except Exception:
+        pass
 
 
 def current_user_id() -> int:

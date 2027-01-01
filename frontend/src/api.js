@@ -103,4 +103,6 @@ export const api = {
     ),
   updateBudgetGoal: (body) =>
     request('/api/budget/goals', { method: 'PUT', body: JSON.stringify(body) }),
+  recategorizeBudget: (body) =>
+    request('/api/budget/recategorize', { method: 'POST', body: JSON.stringify(body) }),
 }

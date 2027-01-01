@@ -74,7 +74,7 @@ Flask blueprints
             <li>Immediate <code>sync_item</code>: accounts → transactions sync (cursor; skipped if the product is not on the Item) → holdings (if available).</li>
             <li>Each Plaid response is stored in <code>raw.payloads</code>.</li>
             <li>Normalized upserts land in <code>core.*</code>; transaction cursor in <code>raw.sync_cursors</code>.</li>
-            <li><code>refresh_marts_for_user</code> rebuilds balances, spending, net worth, cashflow (active, not-hidden, not-unconfirmed-duplicate accounts; plus illiquid held lots / lump-sum marks).</li>
+            <li><code>refresh_marts_for_user</code> rebuilds balances and net worth (counted accounts + illiquid held lots / lump-sum marks), itemized spending via the shared classifier (hidden/duplicate excluded; inactive history kept), and <em>gross</em> cashflow (transfers included).</li>
             <li>Manual re-sync via <code>POST /api/sync/{item_id}</code> or <code>/api/sync/all</code> (all non-disconnected items, including <code>sync_error</code>).</li>
             <li>Disconnect via <code>DELETE /api/plaid/items/{item_id}</code> (soft: keep history). <code>?purge=true</code> deletes local rows only after Plaid remove succeeds.</li>
             <li><code>POST /api/sync/webhook</code> stores the payload, applies ITEM repair codes, and can trigger sync.</li>

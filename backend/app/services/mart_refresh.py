@@ -17,7 +17,11 @@ from app.models import (
     SpendingByCategoryMonthly,
     Transaction,
 )
-from app.services.account_buckets import asset_bucket, is_counted
+from app.services.account_buckets import (
+    asset_bucket,
+    is_counted,
+    is_hidden_or_unconfirmed_duplicate,
+)
 from app.services.illiquid import illiquid_total_for_user
 
 
@@ -65,43 +69,29 @@ def _refresh_balances(session: Session, user_id: int, as_of: date) -> int:
     return len(counted)
 
 
-def _category_label(txn: Transaction) -> str:
-    pfc = txn.personal_finance_category or {}
-    if isinstance(pfc, dict):
-        primary = pfc.get("primary") or pfc.get("detailed")
-        if primary:
-            return str(primary)
-    if txn.category and isinstance(txn.category, list) and txn.category:
-        return str(txn.category[0])
-    return "Uncategorized"
-
-
-def _counted_account_ids(session: Session, user_id: int) -> set[int]:
-    accounts = session.scalars(
-        select(Account).where(Account.user_id == user_id, Account.is_active.is_(True))
-    ).all()
-    return {acct.id for acct in accounts if is_counted(acct)}
+def _analysis_accounts(session: Session, user_id: int) -> dict[int, Account]:
+    accounts = session.scalars(select(Account).where(Account.user_id == user_id)).all()
+    return {acct.id: acct for acct in accounts}
 
 
 def _refresh_spending(session: Session, user_id: int) -> int:
+    """Itemized spend using the shared classifier (not gross cash flow)."""
+    from app.services.classify import load_classify_context
+
     session.execute(
         delete(SpendingByCategoryMonthly).where(SpendingByCategoryMonthly.user_id == user_id)
     )
-    counted_ids = _counted_account_ids(session, user_id)
-    txns = session.scalars(
-        select(Transaction).where(
-            Transaction.user_id == user_id,
-            Transaction.pending.is_(False),
-            Transaction.amount > 0,  # Plaid: positive = money out
-        )
-    ).all()
+    ctx = load_classify_context(user_id)
+    accounts = _analysis_accounts(session, user_id)
+    txns = session.scalars(select(Transaction).where(Transaction.user_id == user_id)).all()
 
     buckets: dict[tuple, dict] = {}
     for txn in txns:
-        if txn.account_id not in counted_ids:
+        outcome = ctx.classify(txn, accounts.get(txn.account_id))
+        if not outcome.included:
             continue
         ym = txn.date.strftime("%Y-%m")
-        cat = _category_label(txn)
+        cat = outcome.label or outcome.category_key or "General"
         key = (user_id, ym, cat, txn.account_id)
         if key not in buckets:
             buckets[key] = {"amount": Decimal("0"), "count": 0}
@@ -166,8 +156,13 @@ def _refresh_net_worth(session: Session, user_id: int, as_of: date) -> Decimal:
 
 
 def _refresh_cashflow(session: Session, user_id: int) -> int:
+    """Gross cash flow: posted inflows/outflows on non-hidden accounts, including transfers.
+
+    Itemized spend lives in spending_by_category_monthly (classifier). This series is
+    labeled gross so card payments and transfers still show up in cash movement.
+    """
     session.execute(delete(CashflowMonthly).where(CashflowMonthly.user_id == user_id))
-    counted_ids = _counted_account_ids(session, user_id)
+    accounts = _analysis_accounts(session, user_id)
     txns = session.scalars(
         select(Transaction).where(
             Transaction.user_id == user_id,
@@ -177,7 +172,7 @@ def _refresh_cashflow(session: Session, user_id: int) -> int:
 
     buckets: dict[str, dict[str, Decimal]] = {}
     for txn in txns:
-        if txn.account_id not in counted_ids:
+        if is_hidden_or_unconfirmed_duplicate(accounts.get(txn.account_id)):
             continue
         ym = txn.date.strftime("%Y-%m")
         if ym not in buckets:
