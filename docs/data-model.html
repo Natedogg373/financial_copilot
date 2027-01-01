@@ -54,7 +54,7 @@
           <table>
             <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
             <tbody>
-              <tr><td><code>payloads</code></td><td>JSON archives of Plaid responses (accounts, transactions_sync, holdings, webhooks)</td></tr>
+              <tr><td><code>payloads</code></td><td>JSON archives of Plaid responses (accounts, transactions_sync, holdings, webhooks), plus unhandled API exceptions (<code>source = 'error'</code> with traceback)</td></tr>
               <tr><td><code>sync_cursors</code></td><td>Per-item cursor for <code>/transactions/sync</code></td></tr>
             </tbody>
           </table>

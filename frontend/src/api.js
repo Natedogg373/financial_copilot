@@ -1,5 +1,43 @@
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
+export function formatClientError(err) {
+  if (err == null) return 'Something went wrong'
+  if (typeof err === 'string') return err
+  const data = err.data
+  if (data && typeof data === 'object') {
+    if (data.error) return String(data.error)
+    if (data.detail) return String(data.detail)
+    if (data.warning) return String(data.warning)
+  }
+  if (err.display_message) return String(err.display_message)
+  if (err.error_message) return String(err.error_message)
+  if (err.error_code) {
+    const code = String(err.error_code).replaceAll('_', ' ')
+    return err.error_message ? String(err.error_message) : `Plaid error: ${code}`
+  }
+  if (err.message && err.message !== '[object Object]') return err.message
+  if (err.status) return `Request failed (${err.status})`
+  try {
+    const encoded = JSON.stringify(err)
+    if (encoded && encoded !== '{}' && encoded !== 'null') return encoded
+  } catch {
+    /* ignore */
+  }
+  return String(err)
+}
+
+async function parseResponseBody(res) {
+  const contentType = res.headers.get('content-type') || ''
+  if (contentType.includes('application/json')) {
+    return res.json().catch(() => ({}))
+  }
+  const text = await res.text().catch(() => '')
+  const looksHtml = /<html|<!doctype/i.test(text)
+  const fallback = `Request failed (${res.status} ${res.statusText || 'error'})`
+  if (looksHtml || !text.trim()) return { error: fallback }
+  return { error: text.slice(0, 280) }
+}
+
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
@@ -8,9 +46,9 @@ async function request(path, options = {}) {
     },
     ...options,
   })
-  const data = await res.json().catch(() => ({}))
+  const data = await parseResponseBody(res)
   if (!res.ok) {
-    const err = new Error(data.error || data.detail || res.statusText)
+    const err = new Error(data.error || data.detail || res.statusText || `Request failed (${res.status})`)
     err.status = res.status
     err.data = data
     throw err
