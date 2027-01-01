@@ -69,11 +69,15 @@
             <tbody>
               <tr><td><code>users</code></td><td>Owner row (single personal user for now)</td></tr>
               <tr><td><code>plaid_items</code></td><td>Linked Item + encrypted access token + sync status + optional <code>error_code</code></td></tr>
-              <tr><td><code>accounts</code></td><td>Financial vehicles: depository, credit, investment, loan, … (+ optional <code>persistent_account_id</code>)</td></tr>
+              <tr><td><code>accounts</code></td><td>Financial vehicles: depository, credit, investment, loan, … (+ optional <code>persistent_account_id</code>, <code>is_hidden</code>, <code>keep_duplicate</code>, <code>suspected_duplicate_of_id</code>). Hidden / unconfirmed duplicate copies are excluded from totals; sync never overwrites those flags.</td></tr>
               <tr><td><code>transactions</code></td><td>Normalized ledger rows (Card optimizer spend profile reads these)</td></tr>
               <tr><td><code>securities</code></td><td>Investment security master</td></tr>
               <tr><td><code>investment_holdings</code></td><td>Per-account positions</td></tr>
               <tr><td><code>credit_liabilities</code></td><td>Credit-specific fields (ready for liabilities product)</td></tr>
+              <tr><td><code>illiquid_assets</code></td><td>Manual assets Plaid cannot see: <code>kind</code> is <code>private_equity</code>, <code>real_estate</code>, or <code>other</code></td></tr>
+              <tr><td><code>illiquid_valuations</code></td><td>As-of marks: <code>price_per_unit</code> (FMV/share) and/or lump-sum <code>total_value</code> (home, etc.)</td></tr>
+              <tr><td><code>illiquid_lots</code></td><td>Held / exercised quantity. Unexercised options are not lots and are not valued.</td></tr>
+              <tr><td><code>equity_grants</code></td><td>ISO/NSO/RSU reference + expiration tracking only. <strong>Counted value is always $0.</strong></td></tr>
             </tbody>
           </table>
           <p>
@@ -91,7 +95,7 @@
             <tbody>
               <tr><td><code>account_balances_daily</code></td><td>Point-in-time balances for charts / history</td></tr>
               <tr><td><code>spending_by_category_monthly</code></td><td>Outflows rolled by category and month</td></tr>
-              <tr><td><code>net_worth_snapshots</code></td><td>Assets − liabilities by day</td></tr>
+              <tr><td><code>net_worth_snapshots</code></td><td>Assets − liabilities by day, with <code>liquid_assets</code>, <code>retirement_assets</code>, and <code>illiquid_assets</code> (held lots × FMV or lump-sum marks; grants excluded)</td></tr>
               <tr><td><code>cashflow_monthly</code></td><td>Inflow / outflow / net by month</td></tr>
             </tbody>
           </table>

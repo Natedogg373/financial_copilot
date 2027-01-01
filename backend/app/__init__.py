@@ -77,6 +77,8 @@ def create_app(config_object: type = Config) -> Flask:
     from app.blueprints.cards import bp as cards_bp
     from app.blueprints.recurring import bp as recurring_bp
     from app.blueprints.budget import bp as budget_bp
+    from app.blueprints.home import bp as home_bp
+    from app.blueprints.illiquid import bp as illiquid_bp
     from app.spa import init_spa
 
     # Password gate before API blueprints so before_request hooks register early.
@@ -91,6 +93,8 @@ def create_app(config_object: type = Config) -> Flask:
     app.register_blueprint(cards_bp, url_prefix="/api/cards")
     app.register_blueprint(recurring_bp, url_prefix="/api/recurring")
     app.register_blueprint(budget_bp, url_prefix="/api/budget")
+    app.register_blueprint(home_bp, url_prefix="/api/home")
+    app.register_blueprint(illiquid_bp, url_prefix="/api/illiquid")
 
     # SPA catch-all last so /api/* and auth routes win.
     init_spa(app)

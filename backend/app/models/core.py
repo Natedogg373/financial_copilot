@@ -92,6 +92,11 @@ class Account(db.Model):
     available_balance: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    is_hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    keep_duplicate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    suspected_duplicate_of_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("core.accounts.id", ondelete="SET NULL"), nullable=True
+    )
     raw_balances: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

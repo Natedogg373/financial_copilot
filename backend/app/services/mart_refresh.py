@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.extensions import db
@@ -17,11 +17,8 @@ from app.models import (
     SpendingByCategoryMonthly,
     Transaction,
 )
-from app.services.account_buckets import asset_bucket
-
-
-ASSET_TYPES = {"depository", "investment", "brokerage", "other"}
-LIABILITY_TYPES = {"credit", "loan"}
+from app.services.account_buckets import asset_bucket, is_counted
+from app.services.illiquid import illiquid_total_for_user
 
 
 def refresh_marts_for_user(user_id: int) -> dict:
@@ -52,7 +49,8 @@ def _refresh_balances(session: Session, user_id: int, as_of: date) -> int:
     accounts = session.scalars(
         select(Account).where(Account.user_id == user_id, Account.is_active.is_(True))
     ).all()
-    for acct in accounts:
+    counted = [acct for acct in accounts if is_counted(acct)]
+    for acct in counted:
         session.add(
             AccountBalanceDaily(
                 user_id=user_id,
@@ -64,7 +62,7 @@ def _refresh_balances(session: Session, user_id: int, as_of: date) -> int:
                 currency=acct.currency or "USD",
             )
         )
-    return len(accounts)
+    return len(counted)
 
 
 def _category_label(txn: Transaction) -> str:
@@ -78,10 +76,18 @@ def _category_label(txn: Transaction) -> str:
     return "Uncategorized"
 
 
+def _counted_account_ids(session: Session, user_id: int) -> set[int]:
+    accounts = session.scalars(
+        select(Account).where(Account.user_id == user_id, Account.is_active.is_(True))
+    ).all()
+    return {acct.id for acct in accounts if is_counted(acct)}
+
+
 def _refresh_spending(session: Session, user_id: int) -> int:
     session.execute(
         delete(SpendingByCategoryMonthly).where(SpendingByCategoryMonthly.user_id == user_id)
     )
+    counted_ids = _counted_account_ids(session, user_id)
     txns = session.scalars(
         select(Transaction).where(
             Transaction.user_id == user_id,
@@ -92,6 +98,8 @@ def _refresh_spending(session: Session, user_id: int) -> int:
 
     buckets: dict[tuple, dict] = {}
     for txn in txns:
+        if txn.account_id not in counted_ids:
+            continue
         ym = txn.date.strftime("%Y-%m")
         cat = _category_label(txn)
         key = (user_id, ym, cat, txn.account_id)
@@ -128,6 +136,8 @@ def _refresh_net_worth(session: Session, user_id: int, as_of: date) -> Decimal:
     retirement = Decimal("0")
     liabilities = Decimal("0")
     for acct in accounts:
+        if not is_counted(acct):
+            continue
         bal = acct.current_balance or Decimal("0")
         bucket = asset_bucket(acct)
         if bucket == "liability":
@@ -137,7 +147,8 @@ def _refresh_net_worth(session: Session, user_id: int, as_of: date) -> Decimal:
         else:
             liquid += bal
 
-    assets = liquid + retirement
+    illiquid = illiquid_total_for_user(user_id, as_of)
+    assets = liquid + retirement + illiquid
     net = assets - liabilities
     session.add(
         NetWorthSnapshot(
@@ -146,6 +157,7 @@ def _refresh_net_worth(session: Session, user_id: int, as_of: date) -> Decimal:
             assets=assets,
             liquid_assets=liquid,
             retirement_assets=retirement,
+            illiquid_assets=illiquid,
             liabilities=liabilities,
             net_worth=net,
         )
@@ -155,37 +167,35 @@ def _refresh_net_worth(session: Session, user_id: int, as_of: date) -> Decimal:
 
 def _refresh_cashflow(session: Session, user_id: int) -> int:
     session.execute(delete(CashflowMonthly).where(CashflowMonthly.user_id == user_id))
-
-    year_month = func.to_char(Transaction.date, "YYYY-MM")
-    inflow = func.coalesce(
-        func.sum(case((Transaction.amount < 0, -Transaction.amount), else_=0)),
-        0,
-    )
-    outflow = func.coalesce(
-        func.sum(case((Transaction.amount > 0, Transaction.amount), else_=0)),
-        0,
-    )
-
-    rows = session.execute(
-        select(
-            year_month.label("ym"),
-            inflow.label("inflow"),
-            outflow.label("outflow"),
+    counted_ids = _counted_account_ids(session, user_id)
+    txns = session.scalars(
+        select(Transaction).where(
+            Transaction.user_id == user_id,
+            Transaction.pending.is_(False),
         )
-        .where(Transaction.user_id == user_id, Transaction.pending.is_(False))
-        .group_by(year_month)
     ).all()
 
-    for row in rows:
-        inf = Decimal(str(row.inflow or 0))
-        out = Decimal(str(row.outflow or 0))
+    buckets: dict[str, dict[str, Decimal]] = {}
+    for txn in txns:
+        if txn.account_id not in counted_ids:
+            continue
+        ym = txn.date.strftime("%Y-%m")
+        if ym not in buckets:
+            buckets[ym] = {"inflow": Decimal("0"), "outflow": Decimal("0")}
+        amount = txn.amount or Decimal("0")
+        if amount < 0:
+            buckets[ym]["inflow"] += -amount
+        elif amount > 0:
+            buckets[ym]["outflow"] += amount
+
+    for ym, vals in buckets.items():
         session.add(
             CashflowMonthly(
                 user_id=user_id,
-                year_month=str(row.ym),
-                inflow=inf,
-                outflow=out,
-                net=inf - out,
+                year_month=ym,
+                inflow=vals["inflow"],
+                outflow=vals["outflow"],
+                net=vals["inflow"] - vals["outflow"],
             )
         )
-    return len(rows)
+    return len(buckets)

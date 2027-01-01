@@ -19,6 +19,7 @@ from app.models import (
     Transaction,
 )
 from app.services import plaid_client
+from app.services.duplicates import flag_duplicate_accounts
 from app.services.mart_refresh import refresh_marts_for_user
 from app.services.plaid_errors import (
     is_optional_product_error,
@@ -120,6 +121,8 @@ def _upsert_accounts(item: PlaidItem, accounts_payload: dict) -> dict[str, Accou
         row.credit_limit = _dec(balances.get("limit"))
         row.raw_balances = _json_safe(balances)
         row.is_active = True
+        # is_hidden / keep_duplicate / suspected_duplicate_of_id are user flags;
+        # sync must never overwrite them.
         if persistent_id:
             row.persistent_account_id = persistent_id
         by_plaid[plaid_id] = row
@@ -330,6 +333,7 @@ def _sync_item_inner(item: PlaidItem) -> dict:
     accounts_payload = plaid_client.get_accounts(access_token)
     _store_raw(item.user_id, item.plaid_item_id, "accounts", accounts_payload)
     accounts_by_plaid = _upsert_accounts(item, accounts_payload)
+    flag_duplicate_accounts(item.user_id)
 
     # Enrich institution name from accounts response if present
     item_meta = accounts_payload.get("item") or {}

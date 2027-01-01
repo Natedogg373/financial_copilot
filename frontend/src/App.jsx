@@ -5,6 +5,8 @@ import leafWash from './assets/home-leaf-wash.jpg'
 import BudgetPage from './BudgetPage'
 import CardOptimizerPage from './CardOptimizerPage'
 import FuturePage from './FuturePage'
+import IlliquidPanel from './IlliquidPanel'
+import SectionPie from './SectionPie'
 import SubscriptionsPage from './SubscriptionsPage'
 import './App.css'
 
@@ -293,6 +295,7 @@ function HomePage({ onNavigate }) {
   const [accounts, setAccounts] = useState([])
   const [transactions, setTransactions] = useState([])
   const [netWorth, setNetWorth] = useState(null)
+  const [overview, setOverview] = useState(null)
   const [error, setError] = useState(null)
   const [status, setStatus] = useState(null)
   const [syncing, setSyncing] = useState(false)
@@ -316,16 +319,18 @@ function HomePage({ onNavigate }) {
   const refresh = useCallback(async () => {
     setError(null)
     try {
-      const [itemsRes, accountsRes, txnRes, nwRes] = await Promise.all([
+      const [itemsRes, accountsRes, txnRes, nwRes, overviewRes] = await Promise.all([
         api.listItems(),
         api.listAccounts(),
         api.listTransactions(200),
         api.netWorth(),
+        api.homeOverview(),
       ])
       setItems(itemsRes.items || [])
       setAccounts(accountsRes.accounts || [])
       setTransactions(txnRes.transactions || [])
-      setNetWorth(nwRes.latest)
+      setNetWorth(overviewRes?.net_worth || nwRes.latest)
+      setOverview(overviewRes)
       setStatus('Connected to API')
     } catch (err) {
       setError(err.data?.hint || err.message)
@@ -409,6 +414,16 @@ function HomePage({ onNavigate }) {
       setError(err.message)
     } finally {
       setBusyItemId(null)
+    }
+  }
+
+  const handleAccountFlag = async (accountId, body) => {
+    setError(null)
+    try {
+      await api.patchAccount(accountId, body)
+      await refresh()
+    } catch (err) {
+      setError(err.message)
     }
   }
 
@@ -531,26 +546,30 @@ function HomePage({ onNavigate }) {
               <strong>{formatMoney(netWorth?.net_worth)}</strong>
               <span className="overview-note">
                 {netWorth
-                  ? 'From your latest synced balances'
-                  : 'Appears after you sync institutions'}
+                  ? 'Plaid balances plus held illiquid shares at FMV. Unexercised options are not counted.'
+                  : 'Appears after you sync institutions or add an illiquid asset'}
               </span>
             </div>
             <div className="overview-metrics">
               <div>
-                <span className="label">Liquid</span>
-                <strong>{formatMoney(netWorth?.liquid_assets)}</strong>
+                <span className="label">Cash</span>
+                <strong>{formatMoney(netWorth?.cash ?? netWorth?.liquid_assets)}</strong>
+              </div>
+              <div>
+                <span className="label">Investments</span>
+                <strong>{formatMoney(netWorth?.investments)}</strong>
               </div>
               <div>
                 <span className="label">Retirement</span>
                 <strong>{formatMoney(netWorth?.retirement_assets)}</strong>
               </div>
               <div>
-                <span className="label">Liabilities</span>
-                <strong>{formatMoney(netWorth?.liabilities)}</strong>
+                <span className="label">Illiquid</span>
+                <strong>{formatMoney(netWorth?.illiquid_assets)}</strong>
               </div>
               <div>
-                <span className="label">Accounts</span>
-                <strong>{accounts.length || '—'}</strong>
+                <span className="label">Liabilities</span>
+                <strong>{formatMoney(netWorth?.liabilities)}</strong>
               </div>
             </div>
           </section>
@@ -559,6 +578,80 @@ function HomePage({ onNavigate }) {
 
       <div className="home-body">
         <div className="home-main">
+          {overview?.duplicates?.length > 0 && (
+            <section className="home-panel duplicate-banner" aria-label="Possible duplicate accounts">
+              <div className="panel-head">
+                <h2>Possible duplicate accounts</h2>
+                <p>
+                  Same mask and a similar name showed up on another institution. They are left
+                  out of totals until you hide the copy or keep both.
+                </p>
+              </div>
+              <ul className="duplicate-list">
+                {overview.duplicates.map((dup) => (
+                  <li key={dup.account_id}>
+                    <div>
+                      <strong>
+                        {dup.name}
+                        {dup.mask ? ` ····${dup.mask}` : ''}
+                      </strong>
+                      <span className="meta">
+                        on {dup.institution_name || 'this item'}
+                        {dup.original?.name
+                          ? ` · looks like ${dup.original.name} at ${dup.original.institution_name || 'another item'}`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="btn small"
+                        onClick={() => handleAccountFlag(dup.account_id, { is_hidden: true })}
+                      >
+                        Hide copy
+                      </button>
+                      <button
+                        type="button"
+                        className="btn small"
+                        onClick={() => handleAccountFlag(dup.account_id, { keep_duplicate: true })}
+                      >
+                        Keep both
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {overview?.sections && (
+            <section className="home-panel" aria-label="Balances by section">
+              <div className="panel-head">
+                <h2>Where it sits</h2>
+                <p>Tap a slice or read the legend — amounts and share of that section.</p>
+              </div>
+              <div className="section-pies">
+                <SectionPie section={overview.sections.cash} note="Checking, savings, cash." />
+                <SectionPie
+                  section={overview.sections.investments}
+                  note="Taxable brokerage. Retirement lives next door."
+                />
+                <SectionPie section={overview.sections.retirement} />
+                <SectionPie
+                  section={overview.sections.illiquid}
+                  note="Held private shares and other manual marks only."
+                />
+                <SectionPie section={overview.sections.liabilities} note="What you owe." />
+              </div>
+            </section>
+          )}
+
+          <IlliquidPanel
+            data={overview?.illiquid}
+            onChange={() => refresh()}
+            onError={(message) => setError(message)}
+          />
+
           <section className="home-panel">
             <div className="panel-head">
               <h2>Today&apos;s guided actions</h2>
@@ -703,7 +796,10 @@ function HomePage({ onNavigate }) {
                                 const acctOpen = openAccounts.has(a.id)
                                 const acctTxns = (txnsByAccount.get(a.id) || []).slice(0, 10)
                                 return (
-                                  <li key={a.id} className="account-block">
+                                  <li
+                                    key={a.id}
+                                    className={`account-block${a.is_hidden ? ' is-hidden' : ''}${a.suspected_duplicate ? ' is-duplicate' : ''}`}
+                                  >
                                     <button
                                       type="button"
                                       className="disclosure account-disclosure"
@@ -717,10 +813,13 @@ function HomePage({ onNavigate }) {
                                         <strong>
                                           {a.name}
                                           {a.mask ? ` ····${a.mask}` : ''}
+                                          {a.is_hidden ? ' (hidden)' : ''}
+                                          {a.suspected_duplicate ? ' (possible duplicate)' : ''}
                                         </strong>
                                         <span className="meta">
                                           {a.type}
                                           {a.subtype ? ` / ${a.subtype}` : ''}
+                                          {a.counted ? '' : ' · excluded from totals'}
                                           {acctTxns.length
                                             ? ` · ${acctTxns.length} recent txn${acctTxns.length === 1 ? '' : 's'}`
                                             : ''}
@@ -732,6 +831,28 @@ function HomePage({ onNavigate }) {
                                     </button>
                                     {acctOpen && (
                                       <div className="account-txns">
+                                        <div className="account-flag-row">
+                                          <button
+                                            type="button"
+                                            className="btn small"
+                                            onClick={() =>
+                                              handleAccountFlag(a.id, { is_hidden: !a.is_hidden })
+                                            }
+                                          >
+                                            {a.is_hidden ? 'Show in totals' : 'Hide from totals'}
+                                          </button>
+                                          {a.suspected_duplicate && (
+                                            <button
+                                              type="button"
+                                              className="btn small"
+                                              onClick={() =>
+                                                handleAccountFlag(a.id, { keep_duplicate: true })
+                                              }
+                                            >
+                                              Keep this copy
+                                            </button>
+                                          )}
+                                        </div>
                                         {acctTxns.length === 0 ? (
                                           <p className="empty nested">
                                             No recent transactions for this account.

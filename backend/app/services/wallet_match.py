@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from app.models import Account, PlaidItem
+from app.services.account_buckets import is_counted
 from app.services.card_catalog import load_card_catalog
 
 _STRIP_RE = re.compile(
@@ -230,6 +231,8 @@ def build_wallet_suggestions(user_id: int) -> dict:
 
     suggestions = []
     for acct in accounts:
+        if not is_counted(acct):
+            continue
         item = items.get(acct.item_id)
         institution = item.institution_name if item else None
         match = match_account_to_catalog(

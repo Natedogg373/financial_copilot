@@ -57,6 +57,7 @@ class NetWorthSnapshot(db.Model):
     assets: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     liquid_assets: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     retirement_assets: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
+    illiquid_assets: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     liabilities: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     net_worth: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(

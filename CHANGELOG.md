@@ -8,6 +8,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning foll
 
 ### Added
 
+- Home **Illiquid** section for manual assets Plaid cannot see (`core.illiquid_assets`, `illiquid_valuations`, `illiquid_lots`). Kinds: private equity, real estate, other. **Only held/exercised lots × FMV (or a lump-sum mark) count** in the Illiquid total and net worth. Option `equity_grants` stay for expiration tracking and contribute $0.
+- Pie drill-down on Home for cash, investments, retirement, illiquid, and liabilities (account + institution, amount and %).
+- Per-account **Hide from totals** (`core.accounts.is_hidden`) that Plaid sync never overwrites, plus suspected-duplicate flags (`suspected_duplicate_of_id`, `keep_duplicate`) so a Discover reconnect copy of a Capital One card is excluded until you hide it or keep both.
 - Per-institution **Reconnect** using Plaid Link update mode (same Item, accounts, and history; no public-token exchange)
 - Human-readable Plaid errors (`error_code` plus UI copy instead of the raw HTTP dump)
 - Soft disconnect by default (unlink at Plaid, keep local history); `?purge=true` for a hard delete that refuses to wipe data if Plaid remove failed
@@ -27,3 +30,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning foll
 - Investment-only Items (e.g. a 401k) continue to holdings when `transactions/sync` is not supported
 - `transactions/sync` `removed` entries accepted as objects or bare ids
 - Live net worth / today's balances ignore inactive (soft-disconnected) accounts
+- Hidden accounts and unconfirmed duplicate copies are excluded from net worth, section pies, spending, and cashflow marts; sync can still update their balances without un-hiding them

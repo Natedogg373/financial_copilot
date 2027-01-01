@@ -1,4 +1,4 @@
-"""Classify accounts into liquid assets, retirement assets, or liabilities."""
+"""Classify accounts into home sections and whether they count in totals."""
 
 from __future__ import annotations
 
@@ -6,12 +6,11 @@ from app.models import Account
 
 LIABILITY_TYPES = {"credit", "loan"}
 
-# Plaid subtypes (and common variants) treated as retirement / tax-advantaged.
 RETIREMENT_SUBTYPES = {
     "401k",
     "403b",
     "457b",
-    "529",  # education savings — tax-advantaged; grouped with retirement vehicles
+    "529",
     "ira",
     "roth",
     "sep",
@@ -50,6 +49,19 @@ RETIREMENT_NAME_TOKENS = (
     "thrift savings",
 )
 
+CASH_SUBTYPES = {
+    "checking",
+    "savings",
+    "cd",
+    "money market",
+    "money market fund",
+    "cash",
+    "cash management",
+    "prepaid",
+    "paypal",
+    "ebt",
+}
+
 
 def _norm(value: str | None) -> str:
     return (value or "").strip().lower().replace("-", " ").replace("_", " ")
@@ -76,10 +88,45 @@ def is_retirement_account(account: Account) -> bool:
 
 
 def asset_bucket(account: Account) -> str:
-    """Return 'liability', 'retirement', or 'liquid'."""
-    acct_type = _norm(account.type)
-    if acct_type in LIABILITY_TYPES:
+    """Return 'liability', 'retirement', or 'liquid' (cash + brokerage)."""
+    section = home_section(account)
+    if section == "liabilities":
         return "liability"
-    if is_retirement_account(account):
+    if section == "retirement":
         return "retirement"
     return "liquid"
+
+
+def home_section(account: Account) -> str:
+    """Return cash | investments | retirement | liabilities."""
+    acct_type = _norm(account.type)
+    subtype = _norm(account.subtype)
+    if acct_type in LIABILITY_TYPES:
+        return "liabilities"
+    if is_retirement_account(account):
+        return "retirement"
+    if subtype in CASH_SUBTYPES or acct_type in {"depository"}:
+        return "cash"
+    if acct_type in {"investment", "brokerage"}:
+        return "investments"
+    return "cash"
+
+
+def is_counted(account: Account) -> bool:
+    """Whether this account contributes to net worth, pies, and spend marts."""
+    if not account.is_active:
+        return False
+    if getattr(account, "is_hidden", False):
+        return False
+    if getattr(account, "suspected_duplicate_of_id", None) and not getattr(
+        account, "keep_duplicate", False
+    ):
+        return False
+    return True
+
+
+def is_suspected_duplicate(account: Account) -> bool:
+    return bool(
+        getattr(account, "suspected_duplicate_of_id", None)
+        and not getattr(account, "keep_duplicate", False)
+    )

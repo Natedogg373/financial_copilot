@@ -8,6 +8,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.models import Account, Transaction
+from app.services.account_buckets import is_counted
 from app.services.card_spend_categories import (
     EVERYTHING_ELSE_ID,
     RENT_ID,
@@ -65,6 +66,7 @@ def build_spend_profile(user_id: int, months: int = 3) -> dict:
     accounts = {
         a.id: a
         for a in Account.query.filter_by(user_id=user_id, is_active=True).all()
+        if is_counted(a)
     }
 
     txns = (
@@ -84,7 +86,9 @@ def build_spend_profile(user_id: int, months: int = 3) -> dict:
 
     for txn in txns:
         acct = accounts.get(txn.account_id)
-        acct_type = acct.type if acct else None
+        if not acct:
+            continue
+        acct_type = acct.type
         if not should_count_for_card_spend(txn, acct_type):
             continue
         cat = map_card_spend_category(txn)
