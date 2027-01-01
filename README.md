@@ -140,7 +140,7 @@ Local `docker compose` + Vite proxy is unchanged: leave `APP_PASSWORD` empty.
 
 ## API surface (summary)
 
-- Plaid: link-token, exchange, items, disconnect
+- Plaid: link-token (new or update-mode), exchange, reconnect, items, soft disconnect
 - Sync: item / all / marts / webhook
 - Reads: accounts, transactions, holdings, marts
 - Forecast: chart, assumptions, retirement, insertions

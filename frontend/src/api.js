@@ -20,15 +20,31 @@ async function request(path, options = {}) {
 
 export const api = {
   health: () => request('/api/health'),
-  createLinkToken: () => request('/api/plaid/link-token', { method: 'POST' }),
-  exchangeToken: (public_token, metadata) =>
+  createLinkToken: ({ itemId, accountSelection } = {}) =>
+    request('/api/plaid/link-token', {
+      method: 'POST',
+      body: JSON.stringify(
+        itemId
+          ? { item_id: itemId, account_selection: !!accountSelection }
+          : {},
+      ),
+    }),
+  exchangeToken: (public_token, metadata, { confirmNewItem } = {}) =>
     request('/api/plaid/exchange', {
       method: 'POST',
-      body: JSON.stringify({ public_token, metadata }),
+      body: JSON.stringify({
+        public_token,
+        metadata,
+        confirm_new_item: !!confirmNewItem,
+      }),
     }),
+  completeReconnect: (itemId) =>
+    request(`/api/plaid/items/${itemId}/reconnect`, { method: 'POST' }),
   listItems: () => request('/api/plaid/items'),
-  disconnectItem: (itemId) =>
-    request(`/api/plaid/items/${itemId}`, { method: 'DELETE' }),
+  disconnectItem: (itemId, { purge } = {}) =>
+    request(`/api/plaid/items/${itemId}${purge ? '?purge=true' : ''}`, {
+      method: 'DELETE',
+    }),
   listAccounts: () => request('/api/accounts'),
   listTransactions: (limit = 25) => request(`/api/transactions?limit=${limit}`),
   netWorth: () => request('/api/mart/net-worth'),

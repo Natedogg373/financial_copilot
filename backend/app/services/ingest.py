@@ -20,6 +20,11 @@ from app.models import (
 )
 from app.services import plaid_client
 from app.services.mart_refresh import refresh_marts_for_user
+from app.services.plaid_errors import (
+    is_optional_product_error,
+    is_reconnect_error,
+    parse_plaid_error,
+)
 
 
 def _dec(value: Any) -> Decimal | None:
@@ -58,11 +63,41 @@ def _store_raw(user_id: int, plaid_item_id: str, source: str, payload: dict) -> 
     )
 
 
+def persist_item_error(item: PlaidItem, exc: Any) -> None:
+    parsed = parse_plaid_error(exc)
+    item.error = parsed["user_message"]
+    item.error_code = parsed["error_code"]
+    item.status = "sync_error"
+    try:
+        _store_raw(
+            item.user_id,
+            item.plaid_item_id,
+            "sync_error",
+            {
+                "error_code": parsed["error_code"],
+                "error_type": parsed.get("error_type"),
+                "error_message": parsed.get("error_message"),
+                "request_id": parsed.get("request_id"),
+            },
+        )
+    except Exception:
+        pass
+
+
 def _upsert_accounts(item: PlaidItem, accounts_payload: dict) -> dict[str, Account]:
     by_plaid: dict[str, Account] = {}
+    seen_ids: set[str] = set()
     for acct in accounts_payload.get("accounts") or []:
         plaid_id = acct["account_id"]
+        seen_ids.add(plaid_id)
+        persistent_id = acct.get("persistent_account_id")
         row = Account.query.filter_by(plaid_account_id=plaid_id).first()
+        if not row and persistent_id:
+            row = Account.query.filter_by(
+                item_id=item.id, persistent_account_id=persistent_id
+            ).first()
+            if row:
+                row.plaid_account_id = plaid_id
         balances = acct.get("balances") or {}
         if not row:
             row = Account(
@@ -73,6 +108,7 @@ def _upsert_accounts(item: PlaidItem, accounts_payload: dict) -> dict[str, Accou
             )
             db.session.add(row)
 
+        row.item_id = item.id
         row.name = acct.get("name")
         row.official_name = acct.get("official_name")
         row.mask = acct.get("mask")
@@ -84,7 +120,13 @@ def _upsert_accounts(item: PlaidItem, accounts_payload: dict) -> dict[str, Accou
         row.credit_limit = _dec(balances.get("limit"))
         row.raw_balances = _json_safe(balances)
         row.is_active = True
+        if persistent_id:
+            row.persistent_account_id = persistent_id
         by_plaid[plaid_id] = row
+
+    for existing in Account.query.filter_by(item_id=item.id).all():
+        if existing.plaid_account_id not in seen_ids:
+            existing.is_active = False
 
     db.session.flush()
     return by_plaid
@@ -125,6 +167,15 @@ def _upsert_transaction(user_id: int, account: Account, txn: dict) -> None:
     row.raw = _json_safe(txn)
 
 
+def _removed_transaction_id(rem: Any) -> str | None:
+    if isinstance(rem, str) and rem:
+        return rem
+    if isinstance(rem, dict):
+        tid = rem.get("transaction_id")
+        return str(tid) if tid else None
+    return None
+
+
 def _remove_transaction(plaid_txn_id: str) -> None:
     row = Transaction.query.filter_by(plaid_transaction_id=plaid_txn_id).first()
     if row:
@@ -153,8 +204,8 @@ def _sync_transactions(item: PlaidItem, access_token: str, accounts_by_plaid: di
             if acct:
                 _upsert_transaction(item.user_id, acct, txn)
                 modified += 1
-        for rem in payload.get("removed") or []:
-            tid = rem.get("transaction_id")
+        for raw_removed in payload.get("removed") or []:
+            tid = _removed_transaction_id(raw_removed)
             if tid:
                 _remove_transaction(tid)
                 removed += 1
@@ -172,19 +223,52 @@ def _sync_transactions(item: PlaidItem, access_token: str, accounts_by_plaid: di
     else:
         cursor_row.cursor_value = cursor
 
-    return {"added": added, "modified": modified, "removed": removed}
+    return {"added": added, "modified": modified, "removed": removed, "skipped": False}
+
+
+def _sync_transactions_optional(
+    item: PlaidItem, access_token: str, accounts_by_plaid: dict[str, Account]
+) -> dict:
+    """Run transactions/sync; skip (don't fail the Item) when the product isn't available."""
+    try:
+        return _sync_transactions(item, access_token, accounts_by_plaid)
+    except Exception as exc:
+        if is_reconnect_error(exc):
+            raise
+        if is_optional_product_error(exc):
+            parsed = parse_plaid_error(exc)
+            _store_raw(
+                item.user_id,
+                item.plaid_item_id,
+                "transactions_sync_skipped",
+                {
+                    "error_code": parsed["error_code"],
+                    "error_message": parsed.get("error_message"),
+                },
+            )
+            return {
+                "added": 0,
+                "modified": 0,
+                "removed": 0,
+                "skipped": True,
+                "skip_reason": parsed["error_code"],
+            }
+        raise
 
 
 def _sync_holdings(item: PlaidItem, access_token: str, accounts_by_plaid: dict[str, Account]) -> int:
     try:
         payload = plaid_client.get_investment_holdings(access_token)
     except Exception as exc:
+        if is_reconnect_error(exc):
+            raise
+        parsed = parse_plaid_error(exc)
         # Product may not be enabled for this item
         _store_raw(
             item.user_id,
             item.plaid_item_id,
             "investments_holdings_error",
-            {"error": str(exc)},
+            {"error": parsed["user_message"], "error_code": parsed["error_code"]},
         )
         return 0
 
@@ -240,11 +324,7 @@ def _sync_holdings(item: PlaidItem, access_token: str, accounts_by_plaid: dict[s
     return count
 
 
-def sync_item(item_id: int) -> dict:
-    item = db.session.get(PlaidItem, item_id)
-    if not item:
-        raise ValueError(f"PlaidItem {item_id} not found")
-
+def _sync_item_inner(item: PlaidItem) -> dict:
     access_token = decrypt_token(item.access_token_encrypted)
 
     accounts_payload = plaid_client.get_accounts(access_token)
@@ -256,15 +336,13 @@ def sync_item(item_id: int) -> dict:
     if item_meta.get("institution_id"):
         item.institution_id = item_meta.get("institution_id")
 
-    txn_stats = _sync_transactions(item, access_token, accounts_by_plaid)
+    txn_stats = _sync_transactions_optional(item, access_token, accounts_by_plaid)
     holdings_count = _sync_holdings(item, access_token, accounts_by_plaid)
 
     item.last_synced_at = datetime.now(timezone.utc)
     item.status = "active"
     item.error = None
-    db.session.commit()
-
-    mart_stats = refresh_marts_for_user(item.user_id)
+    item.error_code = None
 
     return {
         "item_id": item.id,
@@ -272,6 +350,31 @@ def sync_item(item_id: int) -> dict:
         "accounts": len(accounts_by_plaid),
         "transactions": txn_stats,
         "holdings": holdings_count,
-        "marts": mart_stats,
         "last_synced_at": item.last_synced_at.isoformat(),
     }
+
+
+def sync_item(item_id: int) -> dict:
+    item = db.session.get(PlaidItem, item_id)
+    if not item:
+        raise ValueError(f"PlaidItem {item_id} not found")
+    if item.status == "disconnected":
+        raise ValueError("Item is disconnected; history was kept. Link it again to restore live sync.")
+
+    try:
+        result = _sync_item_inner(item)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        item = db.session.get(PlaidItem, item_id)
+        if item:
+            persist_item_error(item, exc)
+            db.session.commit()
+        raise
+
+    try:
+        mart_stats = refresh_marts_for_user(item.user_id)
+    except Exception as exc:
+        mart_stats = {"error": str(exc)}
+    result["marts"] = mart_stats
+    return result
