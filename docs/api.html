@@ -42,17 +42,26 @@
         <summary>Dig deeper — Plaid</summary>
         <div class="dig-body">
           <pre>POST /api/plaid/link-token
-→ { "link_token": "...", "plaid_env": "sandbox" }
+body: { }                                 # new Link
+body: { "item_id": 3, "account_selection": false }  # update mode (Reconnect)
+→ { "link_token": "...", "plaid_env": "sandbox", "update_mode": true|false }
+
+POST /api/plaid/items/{item_id}/reconnect
+→ finish update mode: do <strong>not</strong> exchange a public_token; clear the error and sync the same Item
 
 POST /api/plaid/exchange
-body: { "public_token": "...", "metadata": { ... } }
+body: { "public_token": "...", "metadata": { ... }, "confirm_new_item": false }
 → { "item": {...}, "sync": {...} }
+→ 409 if metadata matches an existing Item (use Reconnect instead)
 
 GET /api/plaid/items
-→ { "items": [ ... ] }
+→ { "items": [ { ..., "error": "human-readable", "needs_reconnect": true } ] }
 
 DELETE /api/plaid/items/{item_id}
-→ disconnect item and local data</pre>
+→ soft disconnect (unlinks at Plaid, keeps local history, hides from net worth)
+
+DELETE /api/plaid/items/{item_id}?purge=true
+→ delete local history only after Plaid remove succeeds</pre>
         </div>
       </details>
 

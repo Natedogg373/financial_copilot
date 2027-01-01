@@ -68,16 +68,16 @@ Flask blueprints
         <summary>Dig deeper — sync lifecycle (Home / ingest)</summary>
         <div class="dig-body">
           <ol>
-            <li>UI requests <code>POST /api/plaid/link-token</code>.</li>
-            <li>User completes Plaid Link; UI sends <code>public_token</code> to <code>POST /api/plaid/exchange</code>.</li>
+            <li>UI requests <code>POST /api/plaid/link-token</code> (omit <code>item_id</code> for a new Link; pass <code>item_id</code> for update-mode Reconnect).</li>
+            <li>User completes Plaid Link. New links send <code>public_token</code> to <code>POST /api/plaid/exchange</code>. Reconnect does <em>not</em> exchange — <code>POST /api/plaid/items/{id}/reconnect</code> keeps the same Item and access token.</li>
             <li>API stores <code>access_token</code> encrypted on <code>core.plaid_items</code>.</li>
-            <li>Immediate <code>sync_item</code>: accounts → transactions sync (cursor) → holdings (if available).</li>
+            <li>Immediate <code>sync_item</code>: accounts → transactions sync (cursor; skipped if the product is not on the Item) → holdings (if available).</li>
             <li>Each Plaid response is stored in <code>raw.payloads</code>.</li>
             <li>Normalized upserts land in <code>core.*</code>; transaction cursor in <code>raw.sync_cursors</code>.</li>
-            <li><code>refresh_marts_for_user</code> rebuilds balances, spending, net worth, cashflow.</li>
-            <li>Manual re-sync via <code>POST /api/sync/{item_id}</code> or <code>/api/sync/all</code>.</li>
-            <li>Disconnect via <code>DELETE /api/plaid/items/{item_id}</code> (removes local item data).</li>
-            <li><code>POST /api/sync/webhook</code> stubs Plaid webhooks (stores payload; can trigger sync).</li>
+            <li><code>refresh_marts_for_user</code> rebuilds balances, spending, net worth, cashflow (active accounts only for live net worth).</li>
+            <li>Manual re-sync via <code>POST /api/sync/{item_id}</code> or <code>/api/sync/all</code> (all non-disconnected items, including <code>sync_error</code>).</li>
+            <li>Disconnect via <code>DELETE /api/plaid/items/{item_id}</code> (soft: keep history). <code>?purge=true</code> deletes local rows only after Plaid remove succeeds.</li>
+            <li><code>POST /api/sync/webhook</code> stores the payload, applies ITEM repair codes, and can trigger sync.</li>
           </ol>
         </div>
       </details>

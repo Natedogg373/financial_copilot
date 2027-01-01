@@ -79,6 +79,8 @@ PLAID_ENV=production   # or development</pre>
         <p>
           Free / limited Plaid plans often cap linked Items (e.g. 10). Each successful Link consumes a connection.
           Prefer sandbox for iteration; only Link production institutions you intend to keep.
+          If an Item hits <code>ITEM_LOGIN_REQUIRED</code>, use <strong>Reconnect</strong> (Link update mode) —
+          do not Connect a second time or you will duplicate accounts.
         </p>
       </section>
     </main>

@@ -49,7 +49,9 @@ def _refresh_balances(session: Session, user_id: int, as_of: date) -> int:
             AccountBalanceDaily.as_of_date == as_of,
         )
     )
-    accounts = session.scalars(select(Account).where(Account.user_id == user_id)).all()
+    accounts = session.scalars(
+        select(Account).where(Account.user_id == user_id, Account.is_active.is_(True))
+    ).all()
     for acct in accounts:
         session.add(
             AccountBalanceDaily(
@@ -119,7 +121,9 @@ def _refresh_net_worth(session: Session, user_id: int, as_of: date) -> Decimal:
             NetWorthSnapshot.as_of_date == as_of,
         )
     )
-    accounts = session.scalars(select(Account).where(Account.user_id == user_id)).all()
+    accounts = session.scalars(
+        select(Account).where(Account.user_id == user_id, Account.is_active.is_(True))
+    ).all()
     liquid = Decimal("0")
     retirement = Decimal("0")
     liabilities = Decimal("0")

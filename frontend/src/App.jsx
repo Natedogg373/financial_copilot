@@ -27,30 +27,84 @@ function formatMoney(value, currency = 'USD') {
 function ConnectButton({ onSuccess, onError }) {
   const [linkToken, setLinkToken] = useState(null)
   const [loading, setLoading] = useState(false)
-
-  const fetchToken = useCallback(async () => {
-    setLoading(true)
-    try {
-      const data = await api.createLinkToken()
-      setLinkToken(data.link_token)
-    } catch (err) {
-      onError?.(err)
-    } finally {
-      setLoading(false)
-    }
-  }, [onError])
-
-  useEffect(() => {
-    fetchToken()
-  }, [fetchToken])
+  const [openWhenReady, setOpenWhenReady] = useState(false)
 
   const { open, ready } = usePlaidLink({
     token: linkToken,
     onSuccess: async (public_token, metadata) => {
       try {
         await api.exchangeToken(public_token, metadata)
+        setLinkToken(null)
         onSuccess?.()
-        fetchToken()
+      } catch (err) {
+        if (err.status === 409 && err.data?.action === 'already_linked') {
+          const ok = window.confirm(
+            `${err.data.error}\n\nCreate a separate connection anyway? This can duplicate accounts.`,
+          )
+          if (ok) {
+            try {
+              await api.exchangeToken(public_token, metadata, { confirmNewItem: true })
+              setLinkToken(null)
+              onSuccess?.()
+              return
+            } catch (err2) {
+              onError?.(err2)
+              return
+            }
+          }
+        }
+        onError?.(err)
+      }
+    },
+    onExit: (err) => {
+      if (err) onError?.(err)
+    },
+  })
+
+  useEffect(() => {
+    if (openWhenReady && ready) {
+      open()
+      setOpenWhenReady(false)
+    }
+  }, [openWhenReady, ready, open])
+
+  const handleClick = async () => {
+    setLoading(true)
+    try {
+      const data = await api.createLinkToken()
+      setLinkToken(data.link_token)
+      setOpenWhenReady(true)
+    } catch (err) {
+      onError?.(err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className="btn primary"
+      onClick={handleClick}
+      disabled={loading}
+    >
+      {loading ? 'Preparing…' : 'Connect institution'}
+    </button>
+  )
+}
+
+function ReconnectButton({ item, onSuccess, onError, busy }) {
+  const [linkToken, setLinkToken] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [openWhenReady, setOpenWhenReady] = useState(false)
+
+  const { open, ready } = usePlaidLink({
+    token: linkToken,
+    onSuccess: async () => {
+      try {
+        await api.completeReconnect(item.id)
+        setLinkToken(null)
+        onSuccess?.()
       } catch (err) {
         onError?.(err)
       }
@@ -60,14 +114,38 @@ function ConnectButton({ onSuccess, onError }) {
     },
   })
 
+  useEffect(() => {
+    if (openWhenReady && ready) {
+      open()
+      setOpenWhenReady(false)
+    }
+  }, [openWhenReady, ready, open])
+
+  const handleClick = async () => {
+    setLoading(true)
+    try {
+      const data = await api.createLinkToken({
+        itemId: item.id,
+        accountSelection: item.needs_account_selection,
+      })
+      setLinkToken(data.link_token)
+      setOpenWhenReady(true)
+    } catch (err) {
+      onError?.(err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const label = item.needs_account_selection ? 'Add accounts' : 'Reconnect'
   return (
     <button
       type="button"
-      className="btn primary"
-      onClick={() => open()}
-      disabled={!ready || loading || !linkToken}
+      className="btn small primary"
+      disabled={busy || loading}
+      onClick={handleClick}
     >
-      {loading ? 'Preparing…' : 'Connect institution'}
+      {loading ? 'Preparing…' : label}
     </button>
   )
 }
@@ -287,32 +365,44 @@ function HomePage({ onNavigate }) {
     }
   }
 
-  const handleDisconnect = async (item) => {
+  const handleDisconnect = async (item, { purge = false } = {}) => {
     const name = item.institution_name || 'this institution'
-    const ok = window.confirm(
-      `Disconnect ${name}?\n\nThis removes the connection at Plaid (frees a slot) and deletes its accounts, transactions, and balances from the app.`,
-    )
-    if (!ok) return
+    if (purge) {
+      const ok = window.confirm(
+        `Permanently delete stored history for ${name}?\n\nThis cannot be undone. Accounts, transactions, holdings, and balances will be removed from the app.`,
+      )
+      if (!ok) return
+    } else {
+      const extra = item.needs_reconnect
+        ? '\n\nThis item needs Reconnect, not Disconnect. Disconnecting unlinks it at Plaid and you will not be able to repair this same connection.'
+        : ''
+      const ok = window.confirm(
+        `Disconnect ${name}?${extra}\n\nThis unlinks it at Plaid (frees a connection slot) and hides it from net worth.\nTransaction history is kept.`,
+      )
+      if (!ok) return
+    }
 
     setBusyItemId(item.id)
     setError(null)
     try {
-      const result = await api.disconnectItem(item.id)
-      setItems((prev) => prev.filter((i) => i.id !== item.id))
-      setAccounts((prev) => prev.filter((a) => a.item_id !== item.id))
-      setTransactions([])
-      setNetWorth(null)
-      setOpenItems((prev) => {
-        const next = new Set(prev)
-        next.delete(item.id)
-        return next
-      })
-      if (result.plaid_error) {
+      const result = await api.disconnectItem(item.id, { purge })
+      if (result.error) {
+        setError(result.error)
+      } else if (result.plaid_error) {
+        setStatus(
+          purge
+            ? `Removed ${name} from the app`
+            : `Disconnected ${name} — history kept`,
+        )
         setError(
-          `Removed from the app, but Plaid reported: ${result.plaid_error}. Check the dashboard if the connection still counts.`,
+          `Unlinked in the app, but Plaid reported: ${result.plaid_error}. Check the dashboard if the connection still counts.`,
         )
       } else {
-        setStatus(`Disconnected ${name}`)
+        setStatus(
+          purge
+            ? `Removed stored history for ${name}`
+            : `Disconnected ${name} — history kept`,
+        )
       }
       await refresh()
     } catch (err) {
@@ -426,6 +516,13 @@ function HomePage({ onNavigate }) {
             </div>
             {status && <p className="status ok">{status}</p>}
             {error && <p className="status err">{error}</p>}
+            {items.some((i) => i.needs_reconnect) && (
+              <p className="reconnect-banner" role="status">
+                {items.filter((i) => i.needs_reconnect).length === 1
+                  ? '1 institution needs you to sign in again. Use Reconnect — accounts and history stay put.'
+                  : `${items.filter((i) => i.needs_reconnect).length} institutions need you to sign in again. Use Reconnect — accounts and history stay put.`}
+              </p>
+            )}
           </header>
 
           <section className="overview-card" aria-label="Net worth overview">
@@ -525,7 +622,10 @@ function HomePage({ onNavigate }) {
                   const txnsOpen = openTxnPanels.has(item.id)
 
                   return (
-                    <li key={item.id} className="institution">
+                    <li
+                      key={item.id}
+                      className={`institution${item.needs_reconnect ? ' needs-reconnect' : ''}${item.status === 'disconnected' ? ' disconnected' : ''}`}
+                    >
                       <div className="institution-row">
                         <button
                           type="button"
@@ -541,7 +641,9 @@ function HomePage({ onNavigate }) {
                             <span className="meta">
                               {itemAccounts.length} account{itemAccounts.length === 1 ? '' : 's'}
                               {' · '}
-                              {item.status}
+                              {item.status === 'disconnected'
+                                ? 'disconnected · history kept'
+                                : item.status}
                               {item.last_synced_at
                                 ? ` · synced ${new Date(item.last_synced_at).toLocaleString()}`
                                 : ' · never synced'}
@@ -550,22 +652,43 @@ function HomePage({ onNavigate }) {
                           </span>
                         </button>
                         <div className="row-actions">
-                          <button
-                            type="button"
-                            className="btn small"
-                            disabled={syncing || busyItemId === item.id}
-                            onClick={() => handleSyncOne(item.id)}
-                          >
-                            Sync
-                          </button>
-                          <button
-                            type="button"
-                            className="btn small danger"
-                            disabled={busyItemId === item.id}
-                            onClick={() => handleDisconnect(item)}
-                          >
-                            Disconnect
-                          </button>
+                          {item.needs_reconnect && (
+                            <ReconnectButton
+                              item={item}
+                              busy={busyItemId === item.id}
+                              onSuccess={refresh}
+                              onError={(e) => setError(e.message || String(e))}
+                            />
+                          )}
+                          {item.status !== 'disconnected' && (
+                            <button
+                              type="button"
+                              className="btn small"
+                              disabled={syncing || busyItemId === item.id}
+                              onClick={() => handleSyncOne(item.id)}
+                            >
+                              Sync
+                            </button>
+                          )}
+                          {item.status === 'disconnected' ? (
+                            <button
+                              type="button"
+                              className="btn small danger"
+                              disabled={busyItemId === item.id}
+                              onClick={() => handleDisconnect(item, { purge: true })}
+                            >
+                              Remove history
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn small danger"
+                              disabled={busyItemId === item.id}
+                              onClick={() => handleDisconnect(item)}
+                            >
+                              Disconnect
+                            </button>
+                          )}
                         </div>
                       </div>
 

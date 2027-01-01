@@ -1,4 +1,12 @@
-"""Disconnect a Plaid Item: remove at Plaid, then purge local rows."""
+"""Disconnect a Plaid Item.
+
+Default is a *soft* disconnect: remove the Item at Plaid (frees a connection
+slot) but keep local accounts, transactions, holdings, and payloads. Accounts
+are marked inactive so they drop out of live net worth.
+
+Pass ``purge=True`` to delete local history. Purge never runs if the Plaid
+remove call failed — stored history is the thing that must survive.
+"""
 
 from __future__ import annotations
 
@@ -19,9 +27,10 @@ from app.models import (
 )
 from app.services import plaid_client
 from app.services.mart_refresh import refresh_marts_for_user
+from app.services.plaid_errors import parse_plaid_error
 
 
-def disconnect_item(item_id: int, user_id: int) -> dict:
+def disconnect_item(item_id: int, user_id: int, *, purge: bool = False) -> dict:
     item = db.session.get(PlaidItem, item_id)
     if not item or item.user_id != user_id:
         raise LookupError("Item not found")
@@ -31,23 +40,80 @@ def disconnect_item(item_id: int, user_id: int) -> dict:
     plaid_removed = False
     plaid_error = None
 
-    # Best-effort remove at Plaid first so the connection slot is freed.
     try:
         access_token = decrypt_token(item.access_token_encrypted)
         plaid_client.remove_item(access_token)
         plaid_removed = True
     except Exception as exc:
-        # Still purge locally so the UI stays consistent; surface Plaid error.
-        plaid_error = str(exc)
+        plaid_error = parse_plaid_error(exc)["user_message"]
 
     accounts = Account.query.filter_by(item_id=item.id).all()
     account_ids = [a.id for a in accounts]
-
+    transaction_count = 0
     if account_ids:
-        # Remove all app-visible data for this institution's accounts.
-        db.session.execute(
-            delete(Transaction).where(Transaction.account_id.in_(account_ids))
-        )
+        transaction_count = Transaction.query.filter(
+            Transaction.account_id.in_(account_ids)
+        ).count()
+
+    if purge:
+        if not plaid_removed:
+            return {
+                "disconnected": False,
+                "purged": False,
+                "history_kept": True,
+                "item_id": item_id,
+                "plaid_item_id": plaid_item_id,
+                "institution_name": institution_name,
+                "accounts_kept": len(account_ids),
+                "transactions_kept": transaction_count,
+                "plaid_removed": False,
+                "plaid_error": plaid_error,
+                "error": (
+                    "Plaid removal failed, so local history was not deleted. "
+                    "Retry, or disconnect without deleting history."
+                ),
+            }
+        _purge_local(item, plaid_item_id, account_ids)
+        marts = refresh_marts_for_user(user_id)
+        return {
+            "disconnected": True,
+            "purged": True,
+            "history_kept": False,
+            "item_id": item_id,
+            "plaid_item_id": plaid_item_id,
+            "institution_name": institution_name,
+            "accounts_removed": len(account_ids),
+            "plaid_removed": True,
+            "plaid_error": None,
+            "marts": marts,
+        }
+
+    item.status = "disconnected"
+    item.error = None
+    item.error_code = None
+    for acct in accounts:
+        acct.is_active = False
+    db.session.commit()
+
+    marts = refresh_marts_for_user(user_id)
+    return {
+        "disconnected": True,
+        "purged": False,
+        "history_kept": True,
+        "item_id": item_id,
+        "plaid_item_id": plaid_item_id,
+        "institution_name": institution_name,
+        "accounts_kept": len(account_ids),
+        "transactions_kept": transaction_count,
+        "plaid_removed": plaid_removed,
+        "plaid_error": plaid_error,
+        "marts": marts,
+    }
+
+
+def _purge_local(item: PlaidItem, plaid_item_id: str, account_ids: list[int]) -> None:
+    if account_ids:
+        db.session.execute(delete(Transaction).where(Transaction.account_id.in_(account_ids)))
         db.session.execute(
             delete(InvestmentHolding).where(InvestmentHolding.account_id.in_(account_ids))
         )
@@ -64,25 +130,7 @@ def disconnect_item(item_id: int, user_id: int) -> dict:
         )
         db.session.execute(delete(Account).where(Account.id.in_(account_ids)))
 
-    db.session.execute(
-        delete(SyncCursor).where(SyncCursor.plaid_item_id == plaid_item_id)
-    )
-    db.session.execute(
-        delete(RawPayload).where(RawPayload.plaid_item_id == plaid_item_id)
-    )
+    db.session.execute(delete(SyncCursor).where(SyncCursor.plaid_item_id == plaid_item_id))
+    db.session.execute(delete(RawPayload).where(RawPayload.plaid_item_id == plaid_item_id))
     db.session.delete(item)
     db.session.commit()
-
-    # Rebuild net worth / cashflow / spending from whatever remains.
-    marts = refresh_marts_for_user(user_id)
-
-    return {
-        "disconnected": True,
-        "item_id": item_id,
-        "plaid_item_id": plaid_item_id,
-        "institution_name": institution_name,
-        "accounts_removed": len(account_ids),
-        "plaid_removed": plaid_removed,
-        "plaid_error": plaid_error,
-        "marts": marts,
-    }

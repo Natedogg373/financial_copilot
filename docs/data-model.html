@@ -68,8 +68,8 @@
             <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
             <tbody>
               <tr><td><code>users</code></td><td>Owner row (single personal user for now)</td></tr>
-              <tr><td><code>plaid_items</code></td><td>Linked Item + encrypted access token + sync status</td></tr>
-              <tr><td><code>accounts</code></td><td>Financial vehicles: depository, credit, investment, loan, …</td></tr>
+              <tr><td><code>plaid_items</code></td><td>Linked Item + encrypted access token + sync status + optional <code>error_code</code></td></tr>
+              <tr><td><code>accounts</code></td><td>Financial vehicles: depository, credit, investment, loan, … (+ optional <code>persistent_account_id</code>)</td></tr>
               <tr><td><code>transactions</code></td><td>Normalized ledger rows (Card optimizer spend profile reads these)</td></tr>
               <tr><td><code>securities</code></td><td>Investment security master</td></tr>
               <tr><td><code>investment_holdings</code></td><td>Per-account positions</td></tr>
