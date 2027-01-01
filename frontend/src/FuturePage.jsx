@@ -1,9 +1,12 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import {
+  Area,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -25,11 +28,96 @@ function formatPct(value) {
   return `${(Number(value) * 100).toFixed(1)}%`
 }
 
+function NetWorthLegend({ nwPlan }) {
+  const items = [
+    { key: 'cash', label: 'Cash' },
+    { key: 'brokerage', label: 'Taxable brokerage' },
+    { key: 'retirement', label: 'Retirement' },
+    {
+      key: 'illiquid',
+      label: nwPlan?.illiquid_held_at_mark ? 'Illiquid (held at latest mark)' : 'Illiquid',
+    },
+    {
+      key: 'liabilities',
+      label: nwPlan?.liabilities_held_at_balance
+        ? 'Liabilities (held at current balance)'
+        : 'Liabilities',
+    },
+    { key: 'net_worth', label: 'Net worth' },
+  ]
+  return (
+    <details className="nw-legend">
+      <summary>Components</summary>
+      <ul>
+        {items.map((item) => (
+          <li key={item.key}>
+            <span className="nw-swatch" style={{ background: NW_COLORS[item.key] }} />
+            {item.label}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function NetWorthTooltip({ active, payload, label, illiquidHeld, liabilitiesHeld }) {
+  if (!active || !payload?.length) return null
+  const row =
+    payload.find((entry) => entry?.payload?.net_worth != null)?.payload ||
+    payload[0]?.payload ||
+    {}
+  return (
+    <div className="nw-tooltip">
+      <strong>{label}</strong>
+      {row.is_start ? <span className="meta">Starting point (matches Home today)</span> : null}
+      <ul>
+        {NW_STACK.map((item) => (
+          <li key={item.key}>
+            <span>
+              {item.label}
+              {item.key === 'illiquid' && illiquidHeld ? ' (held at latest mark)' : ''}
+            </span>
+            <span>{formatMoney(row[item.key])}</span>
+          </li>
+        ))}
+        <li>
+          <span>
+            Liabilities
+            {liabilitiesHeld ? ' (held at current balance)' : ''}
+          </span>
+          <span>−{formatMoney(row.liabilities)}</span>
+        </li>
+        <li className="nw-tooltip-total">
+          <span>Net worth</span>
+          <span>{formatMoney(row.net_worth ?? row.forecast)}</span>
+        </li>
+      </ul>
+    </div>
+  )
+}
+
 const MODES = [
   { id: 'spend', label: 'Spend' },
   { id: 'income', label: 'Income' },
   { id: 'liquid', label: 'Liquid' },
   { id: 'retirement', label: 'Retirement' },
+  { id: 'net_worth', label: 'Net worth' },
+]
+
+const NW_COLORS = {
+  cash: '#2c4a3a',
+  brokerage: '#3d6b52',
+  retirement: '#5f8a6c',
+  illiquid: '#8aaa90',
+  liabilities: '#c45c4a',
+  net_worth: '#1c2a24',
+}
+
+const NW_STACK = [
+  { key: 'cash', label: 'Cash' },
+  { key: 'brokerage', label: 'Taxable brokerage' },
+  { key: 'retirement', label: 'Retirement' },
+  { key: 'illiquid', label: 'Illiquid' },
 ]
 
 const HORIZONS = [1, 3, 5, 10]
@@ -176,6 +264,7 @@ export default function FuturePage() {
   const [assumptions, setAssumptions] = useState([])
   const [retirementPlan, setRetirementPlan] = useState(null)
   const [retirementOpen, setRetirementOpen] = useState(true)
+  const [nwPlanOpen, setNwPlanOpen] = useState(true)
   const [insertions, setInsertions] = useState([])
   const [expanded, setExpanded] = useState(() => new Set())
   const [error, setError] = useState(null)
@@ -213,7 +302,16 @@ export default function FuturePage() {
     year_month: p.year_month,
     actual: p.actual,
     forecast: p.forecast,
+    cash: p.cash,
+    brokerage: p.brokerage,
+    retirement: p.retirement,
+    illiquid: p.illiquid,
+    liabilities: p.liabilities,
+    net_worth: p.net_worth ?? p.forecast,
+    is_start: p.is_start,
   }))
+  const nwPlan = chart?.net_worth_plan
+  const cashflowAssumptions = assumptions.filter((row) => !String(row.category_key).startsWith('nw:'))
 
   const toggleSeasonality = (key) => {
     setExpanded((prev) => {
@@ -279,6 +377,31 @@ export default function FuturePage() {
     }
   }
 
+  const saveNetWorthGrowth = async (key, current, value) => {
+    setSavingKey(key)
+    try {
+      const parsed = value === '' ? null : Number(value) / 100
+      if (parsed != null && Number.isNaN(parsed)) return
+      if (parsed != null && parsed === Number(current)) return
+      const labels = {
+        'nw:brokerage': 'Brokerage growth',
+        'nw:illiquid': 'Illiquid growth',
+        'nw:liabilities': 'Liability growth',
+      }
+      await api.updateAssumption({
+        category_key: key,
+        label: labels[key] || key,
+        flow_type: 'growth',
+        trend_annual_override: parsed,
+      })
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingKey(null)
+    }
+  }
+
   const saveRetirement = async (patch) => {
     setSavingRetirement(true)
     try {
@@ -306,8 +429,9 @@ export default function FuturePage() {
       <header className="future-hero">
         <h1>Financial future</h1>
         <p className="lede">
-          Trailing baseline from bank history (card payments count as spend), with category
-          mix from your card-era detail. Edit any category amount to override.
+          {mode === 'net_worth'
+            ? 'Projected net worth from today’s Home buckets. Hover the stack for a component breakdown; edit growth below if a default does not fit.'
+            : 'Trailing baseline from bank history (card payments count as spend), with category mix from your card-era detail. Edit any category amount to override.'}
         </p>
         <div className="actions">
           <button type="button" className="btn primary" onClick={() => setModalOpen(true)}>
@@ -391,9 +515,108 @@ export default function FuturePage() {
             </span>
           </p>
         )}
+        {chart && mode === 'net_worth' && (
+          <p className="chart-baseline">
+            Starting net worth:{' '}
+            <strong>{formatMoney(chart.starting_net_worth)}</strong>
+            <span className="meta">
+              {' '}
+              — same as Home today (cash + brokerage + retirement + illiquid − liabilities)
+              {nwPlan?.illiquid_held_at_mark
+                ? '; illiquid held flat at latest mark'
+                : ''}
+              {nwPlan?.liabilities_held_at_balance
+                ? '; liabilities held at current balance'
+                : ''}
+            </span>
+          </p>
+        )}
         <div className="chart-wrap">
           {loading && !chart ? (
             <p className="empty">Loading forecast…</p>
+          ) : mode === 'net_worth' ? (
+            <ResponsiveContainer width="100%" height={360}>
+              <ComposedChart data={chartData} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
+                <CartesianGrid stroke="rgba(44,74,58,0.1)" />
+                <XAxis
+                  dataKey="year_month"
+                  tick={{ fill: '#5f7368', fontSize: 11 }}
+                  minTickGap={28}
+                />
+                <YAxis
+                  tick={{ fill: '#5f7368', fontSize: 11 }}
+                  tickFormatter={(v) =>
+                    new Intl.NumberFormat('en-US', {
+                      notation: 'compact',
+                      maximumFractionDigits: 1,
+                    }).format(v)
+                  }
+                />
+                <Tooltip
+                  content={
+                    <NetWorthTooltip
+                      illiquidHeld={!!nwPlan?.illiquid_held_at_mark}
+                      liabilitiesHeld={!!nwPlan?.liabilities_held_at_balance}
+                    />
+                  }
+                />
+                {NW_STACK.map((item) => (
+                  <Area
+                    key={item.key}
+                    type="monotone"
+                    dataKey={item.key}
+                    name={
+                      item.key === 'illiquid' && nwPlan?.illiquid_held_at_mark
+                        ? 'Illiquid (held at mark)'
+                        : item.label
+                    }
+                    stackId="assets"
+                    fill={NW_COLORS[item.key]}
+                    stroke={NW_COLORS[item.key]}
+                    fillOpacity={0.72}
+                    strokeWidth={1}
+                    legendType="none"
+                  />
+                ))}
+                <Line
+                  type="monotone"
+                  dataKey="liabilities"
+                  name={
+                    nwPlan?.liabilities_held_at_balance
+                      ? 'Liabilities (held at balance)'
+                      : 'Liabilities'
+                  }
+                  stroke={NW_COLORS.liabilities}
+                  strokeDasharray="4 3"
+                  dot={false}
+                  strokeWidth={1.5}
+                  legendType="none"
+                />
+                <Line
+                  type="monotone"
+                  dataKey="net_worth"
+                  name="Net worth"
+                  stroke={NW_COLORS.net_worth}
+                  dot={false}
+                  strokeWidth={2.4}
+                />
+                <ReferenceLine
+                  y={chart.starting_net_worth}
+                  stroke="#1c2a24"
+                  strokeDasharray="6 4"
+                  strokeWidth={1.75}
+                  ifOverflow="extendDomain"
+                  label={{
+                    value: 'Today (Home)',
+                    position: 'insideBottomLeft',
+                    fill: '#1c2a24',
+                    fontSize: 12,
+                    fontWeight: 600,
+                  }}
+                />
+                <Legend content={<NetWorthLegend nwPlan={nwPlan} />} />
+              </ComposedChart>
+            </ResponsiveContainer>
           ) : (
             <ResponsiveContainer width="100%" height={360}>
               <LineChart data={chartData} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
@@ -445,6 +668,95 @@ export default function FuturePage() {
             </ResponsiveContainer>
           )}
         </div>
+      </section>
+
+      <section className="section">
+        <button
+          type="button"
+          className="disclosure-head"
+          onClick={() => setNwPlanOpen((o) => !o)}
+          aria-expanded={nwPlanOpen}
+        >
+          <div>
+            <h2>Net worth growth</h2>
+            <p>
+              Component growth used by the net worth forecast
+              {nwPlan
+                ? ` · brokerage ${(nwPlan.brokerage_growth_annual * 100).toFixed(0)}%, illiquid ${(nwPlan.illiquid_growth_annual * 100).toFixed(0)}%, liabilities ${(nwPlan.liability_growth_annual * 100).toFixed(0)}%`
+                : ''}
+            </p>
+          </div>
+          <span className="disclosure-chevron">{nwPlanOpen ? '▾' : '▸'}</span>
+        </button>
+        {nwPlanOpen && nwPlan && (
+          <div className="retirement-plan-grid">
+            <label className="field">
+              <span>Brokerage growth / yr</span>
+              <div className="trend-cell">
+                <input
+                  type="number"
+                  step="0.1"
+                  defaultValue={(nwPlan.brokerage_growth_annual * 100).toFixed(1)}
+                  key={`nw-brokerage-${nwPlan.brokerage_growth_annual}`}
+                  disabled={savingKey === 'nw:brokerage'}
+                  onBlur={(e) =>
+                    saveNetWorthGrowth('nw:brokerage', nwPlan.brokerage_growth_annual, e.target.value)
+                  }
+                />
+                <span className="rec">
+                  default {(nwPlan.brokerage_growth_annual_recommended * 100).toFixed(0)}% (same as
+                  retirement / S&amp;P-style)
+                </span>
+              </div>
+            </label>
+            <label className="field">
+              <span>Illiquid growth / yr</span>
+              <div className="trend-cell">
+                <input
+                  type="number"
+                  step="0.1"
+                  defaultValue={(nwPlan.illiquid_growth_annual * 100).toFixed(1)}
+                  key={`nw-illiquid-${nwPlan.illiquid_growth_annual}`}
+                  disabled={savingKey === 'nw:illiquid'}
+                  onBlur={(e) =>
+                    saveNetWorthGrowth('nw:illiquid', nwPlan.illiquid_growth_annual, e.target.value)
+                  }
+                />
+                <span className="rec">
+                  default {(nwPlan.illiquid_growth_annual_recommended * 100).toFixed(0)}% — held at latest
+                  mark
+                </span>
+              </div>
+            </label>
+            <label className="field">
+              <span>Liability growth / yr</span>
+              <div className="trend-cell">
+                <input
+                  type="number"
+                  step="0.1"
+                  defaultValue={(nwPlan.liability_growth_annual * 100).toFixed(1)}
+                  key={`nw-liabilities-${nwPlan.liability_growth_annual}`}
+                  disabled={savingKey === 'nw:liabilities'}
+                  onBlur={(e) =>
+                    saveNetWorthGrowth(
+                      'nw:liabilities',
+                      nwPlan.liability_growth_annual,
+                      e.target.value,
+                    )
+                  }
+                />
+                <span className="rec">
+                  default {(nwPlan.liability_growth_annual_recommended * 100).toFixed(0)}% — held at
+                  current balance
+                </span>
+              </div>
+            </label>
+            <p className="meta retirement-hint">
+              Cash follows income − spend − contributions. Retirement uses the retirement plan
+              below. Illiquid stays at its latest mark unless you set a growth rate.
+            </p>
+          </div>
+        )}
       </section>
 
       <section className="section">
@@ -559,7 +871,7 @@ export default function FuturePage() {
               </tr>
             </thead>
             <tbody>
-              {assumptions.map((row) => {
+              {cashflowAssumptions.map((row) => {
                 const open = expanded.has(row.category_key)
                 return (
                   <Fragment key={row.category_key}>

@@ -10,10 +10,19 @@ from app.extensions import db
 from app.models import CategoryAssumption, PlanInsertion, RetirementAssumption
 from app.services.forecast.baseline import project_month_amount, trailing_stats
 from app.services.forecast.series import _add_months, _month_start, build_monthly_flows
+from app.services.home import build_overview
 
 # Recommended long-run equity return (S&P-style default for retirement growth)
 DEFAULT_RETIREMENT_GROWTH_ANNUAL = 0.09
 DEFAULT_BROKERAGE_GROWTH_ANNUAL = 0.09
+# Illiquid and liabilities stay at today's Home mark unless the user sets growth.
+DEFAULT_ILLIQUID_GROWTH_ANNUAL = 0.0
+DEFAULT_LIABILITY_GROWTH_ANNUAL = 0.0
+
+NW_BROKERAGE_KEY = "nw:brokerage"
+NW_ILLIQUID_KEY = "nw:illiquid"
+NW_LIABILITIES_KEY = "nw:liabilities"
+NW_GROWTH_KEYS = (NW_BROKERAGE_KEY, NW_ILLIQUID_KEY, NW_LIABILITIES_KEY)
 
 
 def _ym(d: date) -> str:
@@ -85,6 +94,73 @@ def upsert_retirement_plan(user_id: int, payload: dict) -> RetirementAssumption:
 
     db.session.commit()
     return row
+
+
+def _growth_override(row: CategoryAssumption | None, default: float) -> tuple[float, bool]:
+    if row and row.trend_annual_override is not None:
+        return float(row.trend_annual_override), True
+    return default, False
+
+
+def get_net_worth_plan(user_id: int) -> dict[str, Any]:
+    """Growth knobs for net-worth components. Missing rows use labeled defaults."""
+    rows = {
+        a.category_key: a
+        for a in CategoryAssumption.query.filter(
+            CategoryAssumption.user_id == user_id,
+            CategoryAssumption.category_key.in_(NW_GROWTH_KEYS),
+        ).all()
+    }
+    brokerage, b_over = _growth_override(rows.get(NW_BROKERAGE_KEY), DEFAULT_BROKERAGE_GROWTH_ANNUAL)
+    illiquid, i_over = _growth_override(rows.get(NW_ILLIQUID_KEY), DEFAULT_ILLIQUID_GROWTH_ANNUAL)
+    liabilities, l_over = _growth_override(rows.get(NW_LIABILITIES_KEY), DEFAULT_LIABILITY_GROWTH_ANNUAL)
+    return {
+        "brokerage_growth_annual": brokerage,
+        "brokerage_growth_annual_recommended": DEFAULT_BROKERAGE_GROWTH_ANNUAL,
+        "illiquid_growth_annual": illiquid,
+        "illiquid_growth_annual_recommended": DEFAULT_ILLIQUID_GROWTH_ANNUAL,
+        "illiquid_held_at_mark": illiquid == 0.0,
+        "liability_growth_annual": liabilities,
+        "liability_growth_annual_recommended": DEFAULT_LIABILITY_GROWTH_ANNUAL,
+        "liabilities_held_at_balance": liabilities == 0.0,
+        "has_overrides": b_over or i_over or l_over,
+        "keys": {
+            "brokerage": NW_BROKERAGE_KEY,
+            "illiquid": NW_ILLIQUID_KEY,
+            "liabilities": NW_LIABILITIES_KEY,
+        },
+    }
+
+
+def home_net_worth_components(user_id: int) -> dict[str, float]:
+    """Today's Home net-worth buckets — the forecast starting point."""
+    nw = build_overview(user_id)["net_worth"]
+    return {
+        "cash": float(nw.get("cash") or 0),
+        "brokerage": float(nw.get("investments") or 0),
+        "retirement": float(nw.get("retirement_assets") or 0),
+        "illiquid": float(nw.get("illiquid_assets") or 0),
+        "liabilities": float(nw.get("liabilities") or 0),
+        "liquid": float(nw.get("liquid_assets") or 0),
+        "net_worth": float(nw.get("net_worth") or 0),
+    }
+
+
+def _component_point(ym: str, *, actual: float | None, cash: float, brokerage: float,
+                     retirement: float, illiquid: float, liabilities: float, is_start: bool = False) -> dict[str, Any]:
+    net_worth = cash + brokerage + retirement + illiquid - liabilities
+    return {
+        "year_month": ym,
+        "actual": actual,
+        "forecast": net_worth,
+        "cash": cash,
+        "brokerage": brokerage,
+        "retirement": retirement,
+        "illiquid": illiquid,
+        "liabilities": liabilities,
+        "net_worth": net_worth,
+        "is_start": is_start,
+    }
 
 
 def build_assumptions_view(user_id: int) -> list[dict[str, Any]]:
@@ -197,7 +273,7 @@ def compose_forecast(
     horizon_years: int = 5,
 ) -> dict[str, Any]:
     """
-    mode: spend | income | liquid | retirement
+    mode: spend | income | liquid | retirement | net_worth
     Returns points with actual and/or forecast values by month.
     """
     flows = build_monthly_flows(user_id, history_months=history_months)
@@ -215,13 +291,39 @@ def compose_forecast(
     brokerage = float(flows.get("starting_brokerage_liquid") or 0)
     cash_liquid = max(0.0, start_liquid - brokerage)
     retirement_plan = get_retirement_plan(user_id)
+    nw_plan = get_net_worth_plan(user_id)
+    home = home_net_worth_components(user_id)
     retirement_growth_m = _monthly_rate(retirement_plan["growth_annual"])
-    brokerage_growth_m = _monthly_rate(DEFAULT_BROKERAGE_GROWTH_ANNUAL)
+    brokerage_growth_m = _monthly_rate(nw_plan["brokerage_growth_annual"])
+    illiquid_growth_m = _monthly_rate(nw_plan["illiquid_growth_annual"])
+    liability_growth_m = _monthly_rate(nw_plan["liability_growth_annual"])
     monthly_retirement_contrib = float(retirement_plan["monthly_contribution"])
     fund_from_liquid = bool(retirement_plan["fund_from_liquid"])
+    illiquid = 0.0
+    liabilities = 0.0
+    if mode == "net_worth":
+        cash_liquid = home["cash"]
+        brokerage = home["brokerage"]
+        start_retirement = home["retirement"]
+        start_liquid = home["liquid"]
+        illiquid = home["illiquid"]
+        liabilities = home["liabilities"]
 
     actual_points = []
-    if mode in {"liquid", "retirement"}:
+    if mode == "net_worth":
+        actual_points = [
+            _component_point(
+                current_ym,
+                actual=home["net_worth"],
+                cash=home["cash"],
+                brokerage=home["brokerage"],
+                retirement=home["retirement"],
+                illiquid=home["illiquid"],
+                liabilities=home["liabilities"],
+                is_start=True,
+            )
+        ]
+    elif mode in {"liquid", "retirement"}:
         series = flows["liquid_monthly"] if mode == "liquid" else flows["retirement_monthly"]
         for ym in months_hist:
             if ym > current_ym:
@@ -251,7 +353,7 @@ def compose_forecast(
     # Future months
     future_points = []
     liquid = start_liquid
-    retirement = start_retirement
+    retirement = start_retirement if mode != "net_worth" else home["retirement"]
 
     for i in range(1, horizon_months + 1):
         d = _add_months(origin, i)
@@ -262,7 +364,7 @@ def compose_forecast(
         for key, row in assumptions.items():
             if not row.get("enabled", True):
                 continue
-            if key.startswith("channel:"):
+            if key.startswith("channel:") or key.startswith("nw:"):
                 continue
             amt = project_month_amount(
                 row["trailing_avg"],
@@ -305,7 +407,10 @@ def compose_forecast(
 
         brokerage = brokerage * (1.0 + brokerage_growth_m)
         retirement = retirement * (1.0 + retirement_growth_m)
+        illiquid = illiquid * (1.0 + illiquid_growth_m)
+        liabilities = liabilities * (1.0 + liability_growth_m)
         liquid = cash_liquid + brokerage
+        net_worth = liquid + retirement + illiquid - liabilities
 
         if mode == "spend":
             forecast_val = month_spend
@@ -313,15 +418,28 @@ def compose_forecast(
             forecast_val = month_income
         elif mode == "liquid":
             forecast_val = liquid
-        else:
+        elif mode == "retirement":
             forecast_val = retirement
+        else:
+            forecast_val = net_worth
 
-        future_points.append({"year_month": ym, "actual": None, "forecast": forecast_val})
+        point = {"year_month": ym, "actual": None, "forecast": forecast_val}
+        if mode == "net_worth":
+            point = _component_point(
+                ym,
+                actual=None,
+                cash=cash_liquid,
+                brokerage=brokerage,
+                retirement=retirement,
+                illiquid=illiquid,
+                liabilities=liabilities,
+            )
+        future_points.append(point)
 
     spend_baseline = sum(
         float(r["trailing_avg"])
         for r in assumptions.values()
-        if r.get("flow_type") == "spend" and r.get("enabled", True) and not r["category_key"].startswith("channel:")
+        if r.get("flow_type") == "spend" and r.get("enabled", True) and not r["category_key"].startswith("channel:") and not r["category_key"].startswith("nw:")
     )
     income_baseline = sum(
         float(r["trailing_avg"])
@@ -343,6 +461,9 @@ def compose_forecast(
         "credit_card_history_start": flows.get("credit_card_history_start"),
         "method": flows.get("method"),
         "retirement_plan": retirement_plan,
+        "net_worth_plan": nw_plan,
+        "starting_net_worth": home["net_worth"],
+        "starting_components": home,
         "as_of": flows["as_of"],
     }
 

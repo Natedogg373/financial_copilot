@@ -30,7 +30,7 @@
       <h1>Future / forecast</h1>
       <p class="lede">
         Take your recent history and draw a forward path for spend, income, liquid
-        cash, and retirement — then stress-test it with assumptions and planned changes.
+        cash, retirement, and net worth — then stress-test it with assumptions and planned changes.
       </p>
 
       <section>
@@ -48,7 +48,7 @@
         <h2>How to use it (UI)</h2>
         <ol class="steps">
           <li>Sync enough transaction history on <strong>Home</strong> (more months → better baselines).</li>
-          <li>Open <strong>Future</strong> and pick a mode: Spend, Income, Liquid, or Retirement.</li>
+          <li>Open <strong>Future</strong> and pick a mode: Spend, Income, Liquid, Retirement, or Net worth.</li>
           <li>Choose a horizon (1 / 3 / 5 / 10 years) to zoom the projection.</li>
           <li>Review recommended assumptions; override a category’s monthly average or annual trend when you disagree.</li>
           <li>Add insertions for known future changes (monthly delta or one-time).</li>
@@ -62,7 +62,7 @@
       </section>
 
       <details class="dig">
-        <summary>Dig deeper — the four chart modes</summary>
+        <summary>Dig deeper — the five chart modes</summary>
         <div class="dig-body">
           <table>
             <thead><tr><th>Mode</th><th>What you’re looking at</th></tr></thead>
@@ -82,6 +82,15 @@
               <tr>
                 <td><strong>Retirement</strong></td>
                 <td>Investment/retirement balance path with contributions and growth.</td>
+              </tr>
+              <tr>
+                <td><strong>Net worth</strong></td>
+                <td>
+                  Total projected net worth from the same Home buckets (cash + taxable brokerage
+                  + retirement + illiquid − liabilities). Starts at today’s Home figure. Illiquid
+                  is held flat at its latest mark unless you set a growth rate; liabilities default
+                  the same way. Brokerage growth reuses the 9% S&amp;P-style default (editable).
+                </td>
               </tr>
             </tbody>
           </table>
@@ -126,6 +135,27 @@
       </details>
 
       <details class="dig">
+        <summary>Dig deeper — net worth growth knobs</summary>
+        <div class="dig-body">
+          <p>
+            Net worth is composed, not independently modeled. Cash follows income − spend −
+            contributions. Retirement uses the retirement plan. Missing component growth rates
+            are exposed as labeled defaults:
+          </p>
+          <ul>
+            <li><strong>Brokerage</strong> — 9%/yr (same S&amp;P-style default as retirement)</li>
+            <li><strong>Illiquid</strong> — 0%/yr, held at the latest mark, labeled as such</li>
+            <li><strong>Liabilities</strong> — 0%/yr, held at the current balance</li>
+          </ul>
+          <p>
+            Overrides are stored on <code>forecast.category_assumptions</code> with keys
+            <code>nw:brokerage</code>, <code>nw:illiquid</code>, and <code>nw:liabilities</code>
+            so they do not mix into spend/income category rows.
+          </p>
+        </div>
+      </details>
+
+      <details class="dig">
         <summary>Dig deeper — where the code lives</summary>
         <div class="dig-body">
           <table>
@@ -150,7 +180,7 @@
             </tbody>
           </table>
           <p>Main endpoints:</p>
-          <pre>GET  /api/forecast/chart?mode=spend|income|liquid|retirement
+          <pre>GET  /api/forecast/chart?mode=spend|income|liquid|retirement|net_worth
 GET  /api/forecast/assumptions
 PUT  /api/forecast/assumptions
 GET  /api/forecast/retirement

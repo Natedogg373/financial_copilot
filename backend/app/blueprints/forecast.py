@@ -35,8 +35,8 @@ def _insertion_dict(row: PlanInsertion) -> dict:
 @bp.get("/chart")
 def chart():
     mode = request.args.get("mode", "spend")
-    if mode not in {"spend", "income", "liquid", "retirement"}:
-        return jsonify({"error": "mode must be spend|income|liquid|retirement"}), 400
+    if mode not in {"spend", "income", "liquid", "retirement", "net_worth"}:
+        return jsonify({"error": "mode must be spend|income|liquid|retirement|net_worth"}), 400
     history_months = int(request.args.get("history_months", 24))
     horizon_years = int(request.args.get("horizon_years", 5))
     history_months = max(6, min(history_months, 36))
