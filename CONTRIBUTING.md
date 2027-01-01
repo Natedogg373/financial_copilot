@@ -8,6 +8,7 @@ Thanks for considering a contribution. This project is a **local BYOK** (bring y
 - Prefer changes that keep the Docker Compose path working
 - If you add an environment variable, update `.env.example` and the setup docs
 - If you change the database schema, add an Alembic migration (do not edit old migrations in place once they may exist on others' machines)
+- If a migration **creates a new schema**, call `grant_fc_bot("<schema>")` after `CREATE SCHEMA` (and `revoke_fc_bot` on downgrade). See [`backend/alembic/README.md`](backend/alembic/README.md). Do not grant `CREATE` to `fc_bot`.
 - If you change API routes, note the break in `CHANGELOG.md` under `[Unreleased]`
 
 ## Local setup
