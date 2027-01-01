@@ -131,9 +131,9 @@
           <table>
             <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
             <tbody>
-              <tr><td><code>tax_years</code></td><td>One row per filing year: status, method, state(s), refund/owed, dates</td></tr>
-              <tr><td><code>tax_documents</code></td><td>Forms (W-2, 1099-*, 3921, return, …) plus optional <code>bytea</code> file (25&nbsp;MB cap, sha256)</td></tr>
-              <tr><td><code>tax_items</code></td><td>Issues, actions, questions, carryovers — “what matters” and open questions</td></tr>
+              <tr><td><code>tax_years</code></td><td>One row per filing year: status (<code>preparing|filed|accepted|amended|unknown</code>), method, state(s), refund/owed, <code>refund_or_owed_confirmed</code>, dates</td></tr>
+              <tr><td><code>tax_documents</code></td><td>Forms and attachments: <code>kind</code> (<code>form|supporting|filing_confirmation</code>) plus optional <code>bytea</code> file (25&nbsp;MB cap, sha256). Readiness counts <code>form</code> only.</td></tr>
+              <tr><td><code>tax_items</code></td><td>Issues, actions, questions, carryovers — open items under “what matters”; <code>status=resolved</code> is a collapsed group</td></tr>
               <tr><td><code>tax_iso_exercises</code></td><td>Date, grant, shares, strike, FMV; bargain element is computed on read</td></tr>
             </tbody>
           </table>

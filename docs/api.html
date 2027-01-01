@@ -145,8 +145,8 @@ GET  /api/tax/years
 GET  /api/tax/years/{year}
 PUT  /api/tax/years/{year}
 POST /api/tax/years
-POST /api/tax/years/{year}/documents          # JSON or multipart (file=)
-PATCH /api/tax/documents/{id}
+POST /api/tax/years/{year}/documents          # JSON or multipart (fields OK without file=)
+PATCH /api/tax/documents/{id}                 # JSON or multipart (fields OK without file=)
 PUT  /api/tax/documents/{id}/file             # multipart file=
 GET  /api/tax/documents/{id}/file             # streams the stored bytes
 DELETE /api/tax/documents/{id}
@@ -156,7 +156,14 @@ DELETE /api/tax/items/{id}
 POST /api/tax/years/{year}/exercises
 PUT  /api/tax/exercises/{id}
 DELETE /api/tax/exercises/{id}</pre>
-          <p>Writes use the existing app-password session. See <a href="taxes.html">Taxes</a> for curl examples. Synthetic fixtures only — no real taxpayer data in the repo.</p>
+          <p>
+            Year <code>status</code>: <code>preparing|filed|accepted|amended|unknown</code>
+            (<code>not_tracked</code> is stored as <code>unknown</code>).
+            Document <code>kind</code>: <code>form|supporting|filing_confirmation</code>
+            (alias <code>is_supporting=true</code>). Readiness counts <code>form</code> only.
+            <code>refund_or_owed_confirmed</code> (boolean, default true) marks an amount as estimated.
+            Writes use the existing app-password session. See <a href="taxes.html">Taxes</a> for curl examples. Synthetic fixtures only — no real taxpayer data in the repo.
+          </p>
         </div>
       </details>
 

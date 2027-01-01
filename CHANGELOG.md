@@ -28,8 +28,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning foll
 - Docker-first setup docs; localhost / no-auth warnings
 - Startup warnings when `SECRET_KEY` is still the example default or Plaid keys are missing
 
+- Tax year `status=unknown` (`not_tracked` accepted as an alias). Prep layout is only the calendar filing year, or the latest year still marked `preparing`; older unknown years use the archive layout. Document `kind` (`form` | `supporting` | `filing_confirmation`) so readiness counts tax forms only. `tax_years.refund_or_owed_confirmed` (default true) surfaces unconfirmed amounts as “likely” in the UI. Resolved `tax_items` sit in a collapsed Resolved group instead of “What matters this year”.
+
 ### Fixed
 
+- Tax document POST/PATCH reads multipart form fields even when there is no `file` part (previously fell through to an empty JSON body and returned `form_type is required`).
 - Unhandled API errors return JSON (not Werkzeug HTML) and persist a traceback on `raw.payloads` (`source = 'error'`). Plaid reconnect still marks the Item repaired before the follow-up sync; a sync failure is a 202 with a friendly message instead of a 500. Gunicorn now logs access/error to stdout (`--access-logfile - --error-logfile - --capture-output`).
 - `POST /api/sync/all` retries `sync_error` items instead of only `active`
 - Failed sync rolls back partial core writes, then records a friendly error

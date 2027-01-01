@@ -10,6 +10,7 @@ from typing import Any
 from app.extensions import db
 from app.models.tax import (
     MAX_TAX_FILE_BYTES,
+    TAX_DOC_KINDS,
     TAX_DOC_STATUSES,
     TAX_ITEM_KINDS,
     TAX_ITEM_SEVERITIES,
@@ -46,16 +47,40 @@ def bargain_element(shares: Decimal | float, strike: Decimal | float, fmv: Decim
     return float(Decimal(str(shares)) * (Decimal(str(fmv)) - Decimal(str(strike))))
 
 
+def _doc_kind(doc: TaxDocument) -> str:
+    return (getattr(doc, "kind", None) or "form").strip().lower() or "form"
+
+
+def counts_as_form(doc: TaxDocument) -> bool:
+    """Readiness only counts tax forms, not supporting docs or filing confirmations."""
+    return _doc_kind(doc) == "form" and doc.status != "not_needed"
+
+
 def document_readiness(documents: list[TaxDocument]) -> dict[str, int]:
-    needed = [d for d in documents if d.status != "not_needed"]
+    forms = [d for d in documents if _doc_kind(d) == "form"]
+    needed = [d for d in documents if counts_as_form(d)]
     in_hand = [d for d in needed if d.status == "received"]
     missing = [d for d in needed if d.status != "received"]
     return {
         "in_hand": len(in_hand),
         "expected": len(needed),
         "missing": len(missing),
-        "total": len(documents),
+        "total": len(forms),
     }
+
+
+def is_prep_layout(year: int, status: str | None, years: list[int], today: date | None = None) -> bool:
+    """Prep view for the calendar filing year, or the latest year still marked preparing."""
+    calendar = default_prep_year(today)
+    status = (status or "unknown").strip().lower()
+    if status in {"not_tracked"}:
+        status = "unknown"
+    latest = max(years) if years else calendar
+    if year == calendar and status not in {"filed", "accepted", "amended"}:
+        return True
+    if status == "preparing" and year == latest:
+        return True
+    return False
 
 
 def _dec(value) -> float | None:
@@ -78,6 +103,9 @@ def year_dict(row: TaxYear) -> dict[str, Any]:
         "filed_date": _date(row.filed_date),
         "accepted_date": _date(row.accepted_date),
         "refund_or_owed": _dec(row.refund_or_owed),
+        "refund_or_owed_confirmed": True
+        if getattr(row, "refund_or_owed_confirmed", None) is None
+        else bool(row.refund_or_owed_confirmed),
         "notes": row.notes,
         "deadline": federal_deadline(row.year).isoformat(),
     }
@@ -88,6 +116,8 @@ def document_dict(row: TaxDocument, *, include_file_meta: bool = True) -> dict[s
         "id": row.id,
         "year": row.year,
         "form_type": row.form_type,
+        "kind": _doc_kind(row),
+        "is_supporting": _doc_kind(row) == "supporting",
         "issuer": row.issuer,
         "account_hint": row.account_hint,
         "status": row.status,
@@ -144,11 +174,16 @@ def year_overview_row(user_id: int, year: int, year_row: TaxYear | None) -> dict
     ready = document_readiness(docs)
     payload = {
         "year": year,
-        "status": year_row.status if year_row else "preparing",
+        "status": year_row.status if year_row else "unknown",
         "filing_method": year_row.filing_method if year_row else None,
         "accepted_date": _date(year_row.accepted_date) if year_row else None,
         "filed_date": _date(year_row.filed_date) if year_row else None,
         "refund_or_owed": _dec(year_row.refund_or_owed) if year_row else None,
+        "refund_or_owed_confirmed": (
+            True
+            if year_row is None or getattr(year_row, "refund_or_owed_confirmed", None) is None
+            else bool(year_row.refund_or_owed_confirmed)
+        ),
         "states": (year_row.states or []) if year_row else [],
         "deadline": federal_deadline(year).isoformat(),
         "readiness": ready,
@@ -169,7 +204,19 @@ def list_archive(user_id: int) -> list[dict[str, Any]]:
     }
     by_year = {row.year: row for row in years}
     all_years = sorted(set(by_year) | doc_years, reverse=True)
-    return [year_overview_row(user_id, y, by_year.get(y)) for y in all_years]
+    rows = [year_overview_row(user_id, y, by_year.get(y)) for y in all_years]
+    for row in rows:
+        row["is_prep_year"] = is_prep_layout(row["year"], row["status"], all_years)
+    return rows
+
+
+def _user_years(user_id: int) -> list[int]:
+    years = {row.year for row in TaxYear.query.filter_by(user_id=user_id).all()}
+    years |= {
+        y
+        for (y,) in db.session.query(TaxDocument.year).filter_by(user_id=user_id).distinct().all()
+    }
+    return sorted(years)
 
 
 def compose_year(user_id: int, year: int) -> dict[str, Any] | None:
@@ -203,38 +250,53 @@ def compose_year(user_id: int, year: int) -> dict[str, Any] | None:
         "received": [],
         "not_needed": [],
     }
+    by_kind = {k: [] for k in TAX_DOC_KINDS}
     for doc in docs:
-        grouped.setdefault(doc.status, []).append(document_dict(doc))
+        payload = document_dict(doc)
+        grouped.setdefault(doc.status, []).append(payload)
+        by_kind.setdefault(_doc_kind(doc), []).append(payload)
 
     matters = [
         item_dict(i)
         for i in items
-        if i.kind != "question"
+        if i.kind != "question" and i.status != "resolved"
     ]
     matters.sort(key=lambda i: (SEVERITY_RANK.get(i["severity"], 9), i["sort_order"], i["id"]))
+    resolved = [
+        item_dict(i)
+        for i in items
+        if i.kind != "question" and i.status == "resolved"
+    ]
+    resolved.sort(key=lambda i: (SEVERITY_RANK.get(i["severity"], 9), i["sort_order"], i["id"]))
     questions = [item_dict(i) for i in items if i.kind == "question" and i.status == "open"]
+    status = row.status if row else "unknown"
+    year_nums = _user_years(user_id) or [year]
+    year_payload = year_dict(row) if row else {
+        "id": None,
+        "year": year,
+        "status": "unknown",
+        "filing_method": None,
+        "states": [],
+        "filed_date": None,
+        "accepted_date": None,
+        "refund_or_owed": None,
+        "refund_or_owed_confirmed": True,
+        "notes": None,
+        "deadline": deadline.isoformat(),
+    }
 
     return {
-        "year": year_dict(row) if row else {
-            "id": None,
-            "year": year,
-            "status": "preparing",
-            "filing_method": None,
-            "states": [],
-            "filed_date": None,
-            "accepted_date": None,
-            "refund_or_owed": None,
-            "notes": None,
-            "deadline": deadline.isoformat(),
-        },
+        "year": year_payload,
         "deadline": deadline.isoformat(),
         "days_until_deadline": (deadline - today).days,
-        "is_prep_year": year == default_prep_year(today) or (row.status == "preparing" if row else True),
+        "is_prep_year": is_prep_layout(year, status, year_nums, today),
         "readiness": ready,
         "documents": [document_dict(d) for d in docs],
         "documents_by_status": grouped,
+        "documents_by_kind": by_kind,
         "items": [item_dict(i) for i in items],
         "matters": matters,
+        "resolved": resolved,
         "questions": questions,
         "exercises": exercise_payloads,
         "bargain_element_total": bargain_total,
@@ -243,13 +305,12 @@ def compose_year(user_id: int, year: int) -> dict[str, Any] | None:
 
 def compose_overview(user_id: int) -> dict[str, Any]:
     archive = list_archive(user_id)
-    prep = default_prep_year()
-    preparing = [row for row in archive if row["status"] == "preparing"]
-    if preparing:
-        prep = max(row["year"] for row in preparing)
-    elif archive and prep not in {row["year"] for row in archive}:
-        # If nothing is tagged preparing, keep the calendar default even if empty.
-        pass
+    calendar = default_prep_year()
+    year_nums = [row["year"] for row in archive] or [calendar]
+    prep_candidates = [
+        row["year"] for row in archive if is_prep_layout(row["year"], row["status"], year_nums)
+    ]
+    prep = max(prep_candidates) if prep_candidates else calendar
     return {
         "prep_year": prep,
         "deadline": federal_deadline(prep).isoformat(),
@@ -278,6 +339,44 @@ def _parse_decimal(value, field: str, *, required: bool = False) -> Decimal | No
         raise ValueError(f"Invalid {field}") from exc
 
 
+def _parse_bool(value, field: str) -> bool | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool):
+        return value
+    s = str(value).strip().lower()
+    if s in {"1", "true", "yes", "on"}:
+        return True
+    if s in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"Invalid {field}")
+
+
+def _normalize_year_status(status: str) -> str:
+    status = status.strip().lower()
+    if status == "not_tracked":
+        return "unknown"
+    return status
+
+
+def _normalize_doc_kind(payload: dict, current: str | None = None) -> str | None:
+    if "kind" in payload and payload.get("kind") not in (None, ""):
+        kind = str(payload["kind"]).strip().lower()
+    elif "is_supporting" in payload:
+        flag = _parse_bool(payload.get("is_supporting"), "is_supporting")
+        if flag is True:
+            kind = "supporting"
+        elif flag is False:
+            kind = current or "form"
+        else:
+            return current
+    else:
+        return current
+    if kind not in TAX_DOC_KINDS:
+        raise ValueError("kind must be form|supporting|filing_confirmation")
+    return kind
+
+
 def _parse_states(payload: dict) -> list[str] | None:
     if "states" in payload:
         raw = payload.get("states")
@@ -301,9 +400,9 @@ def upsert_year(user_id: int, year: int, payload: dict) -> TaxYear:
         row = TaxYear(user_id=user_id, year=year, status="preparing")
         db.session.add(row)
     if "status" in payload and payload["status"]:
-        status = str(payload["status"]).strip().lower()
+        status = _normalize_year_status(str(payload["status"]))
         if status not in TAX_YEAR_STATUSES:
-            raise ValueError("status must be preparing|filed|accepted|amended")
+            raise ValueError("status must be preparing|filed|accepted|amended|unknown")
         row.status = status
     if "filing_method" in payload:
         val = payload.get("filing_method")
@@ -317,6 +416,10 @@ def upsert_year(user_id: int, year: int, payload: dict) -> TaxYear:
         row.accepted_date = _parse_date(payload.get("accepted_date"), "accepted_date")
     if "refund_or_owed" in payload:
         row.refund_or_owed = _parse_decimal(payload.get("refund_or_owed"), "refund_or_owed")
+    if "refund_or_owed_confirmed" in payload:
+        confirmed = _parse_bool(payload.get("refund_or_owed_confirmed"), "refund_or_owed_confirmed")
+        if confirmed is not None:
+            row.refund_or_owed_confirmed = confirmed
     if "notes" in payload:
         notes = payload.get("notes")
         row.notes = str(notes).strip() if notes else None
@@ -352,6 +455,11 @@ def upsert_document(user_id: int, year: int, payload: dict, doc: TaxDocument | N
         db.session.add(doc)
     elif "form_type" in payload and payload.get("form_type"):
         doc.form_type = str(payload["form_type"]).strip()[:64]
+    kind = _normalize_doc_kind(payload, current=doc.kind if not created else None)
+    if created and kind is None:
+        kind = "form"
+    if kind is not None:
+        doc.kind = kind
     if "issuer" in payload:
         val = payload.get("issuer")
         doc.issuer = str(val).strip()[:255] if val else None

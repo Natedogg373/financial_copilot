@@ -48,12 +48,29 @@ function statusLabel(status) {
       filed: 'Filed',
       accepted: 'Accepted',
       amended: 'Amended',
+      unknown: 'Unknown',
+      not_tracked: 'Unknown',
       expected: 'Waiting',
       available_in_portal: 'In portal',
       received: 'In hand',
       not_needed: 'Not needed',
     }[status] || status
   )
+}
+
+function refundCopy(amount, confirmed) {
+  if (amount == null || Number.isNaN(Number(amount))) return '—'
+  const likely = confirmed === false ? 'likely ' : ''
+  if (Number(amount) >= 0) return `${likely}Refund ${formatMoney(amount)}`
+  return `${likely}Owed ${formatMoney(Math.abs(amount))}`
+}
+
+function docKind(doc) {
+  return (doc?.kind || 'form').toLowerCase()
+}
+
+function docsOfKind(docs, kind) {
+  return (docs || []).filter((d) => docKind(d) === kind)
 }
 
 function RichText({ text }) {
@@ -88,6 +105,12 @@ function FormRow({ doc, onMarkReceived, onAttach, attaching }) {
       <div className="tax-form-copy">
         <strong>{doc.form_type}</strong>
         <span className="meta">
+          {docKind(doc) === 'supporting'
+            ? 'Supporting'
+            : docKind(doc) === 'filing_confirmation'
+              ? 'Filing confirmation'
+              : null}
+          {docKind(doc) !== 'form' ? ' · ' : ''}
           {doc.issuer || 'Issuer TBD'}
           {doc.account_hint ? ` · ${doc.account_hint}` : ''}
         </span>
@@ -137,6 +160,27 @@ function FormRow({ doc, onMarkReceived, onAttach, attaching }) {
         />
       </div>
     </li>
+  )
+}
+
+function CollapsedGroup({ title, count, children, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen)
+  if (!count) return null
+  return (
+    <div className="tax-collapsed">
+      <button
+        type="button"
+        className="disclosure-head tax-collapsed-head"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        <h3>
+          {title} <span className="meta">{count}</span>
+        </h3>
+        <span className="disclosure-chevron">{open ? '▾' : '▸'}</span>
+      </button>
+      {open ? children : null}
+    </div>
   )
 }
 
@@ -253,9 +297,7 @@ export default function TaxesPage() {
     : overview?.prep_year
       ? [overview.prep_year]
       : []
-  const isPrep =
-    year != null &&
-    (year === overview?.prep_year || detail?.year?.status === 'preparing')
+  const isPrep = Boolean(detail?.is_prep_year)
   const ready = detail?.readiness
   const expected = ready?.expected || 0
   const inHand = ready?.in_hand || 0
@@ -334,7 +376,7 @@ export default function TaxesPage() {
               <p>Checklist for this filing. Attach or mark a form when it arrives.</p>
             </div>
             {groups.map((group) => {
-              const rows = detail.documents_by_status?.[group.key] || []
+              const rows = docsOfKind(detail.documents_by_status?.[group.key], 'form')
               if (!rows.length) return null
               return (
                 <div key={group.key} className="tax-form-group">
@@ -356,6 +398,38 @@ export default function TaxesPage() {
             {!expected ? (
               <p className="empty">No forms listed for this year.</p>
             ) : null}
+            <CollapsedGroup
+              title="Supporting"
+              count={docsOfKind(detail.documents, 'supporting').length}
+            >
+              <ul>
+                {docsOfKind(detail.documents, 'supporting').map((doc) => (
+                  <FormRow
+                    key={doc.id}
+                    doc={doc}
+                    onMarkReceived={markReceived}
+                    onAttach={attachFile}
+                    attaching={attaching}
+                  />
+                ))}
+              </ul>
+            </CollapsedGroup>
+            <CollapsedGroup
+              title="Filing confirmations"
+              count={docsOfKind(detail.documents, 'filing_confirmation').length}
+            >
+              <ul>
+                {docsOfKind(detail.documents, 'filing_confirmation').map((doc) => (
+                  <FormRow
+                    key={doc.id}
+                    doc={doc}
+                    onMarkReceived={markReceived}
+                    onAttach={attachFile}
+                    attaching={attaching}
+                  />
+                ))}
+              </ul>
+            </CollapsedGroup>
           </section>
 
           <section className="section">
@@ -438,6 +512,13 @@ export default function TaxesPage() {
               {!detail.exercises?.length && !(detail.matters || []).length ? (
                 <p className="empty">Nothing flagged for this year.</p>
               ) : null}
+              <CollapsedGroup title="Resolved" count={(detail.resolved || []).length}>
+                <div className="tax-matters tax-resolved">
+                  {(detail.resolved || []).map((item) => (
+                    <MatterCard key={item.id} item={item} />
+                  ))}
+                </div>
+              </CollapsedGroup>
             </div>
           </section>
 
@@ -475,12 +556,12 @@ export default function TaxesPage() {
                   : ''}
             </p>
           </div>
-          <p className={`tax-refund tabular ${Number(detail.year.refund_or_owed) < 0 ? 'owed' : ''}`}>
-            {detail.year.refund_or_owed == null
-              ? '—'
-              : Number(detail.year.refund_or_owed) >= 0
-                ? `Refund ${formatMoney(detail.year.refund_or_owed)}`
-                : `Owed ${formatMoney(Math.abs(detail.year.refund_or_owed))}`}
+          <p
+            className={`tax-refund tabular ${Number(detail.year.refund_or_owed) < 0 ? 'owed' : ''} ${
+              detail.year.refund_or_owed_confirmed === false ? 'tax-likely' : ''
+            }`}
+          >
+            {refundCopy(detail.year.refund_or_owed, detail.year.refund_or_owed_confirmed)}
           </p>
         </section>
       ) : null}
@@ -540,10 +621,16 @@ export default function TaxesPage() {
                         {row.missing_docs ? ' · missing docs' : ''}
                       </span>
                     </span>
-                    <span className="tax-archive-amt tabular">
+                    <span
+                      className={`tax-archive-amt tabular ${
+                        row.refund_or_owed_confirmed === false ? 'tax-likely' : ''
+                      }`}
+                    >
                       {row.refund_or_owed == null
                         ? ''
-                        : formatMoney(row.refund_or_owed)}
+                        : `${row.refund_or_owed_confirmed === false ? 'likely ' : ''}${formatMoney(
+                            row.refund_or_owed,
+                          )}`}
                     </span>
                   </button>
                 </li>

@@ -6,6 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -22,8 +23,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.extensions import db
 
-TAX_YEAR_STATUSES = ("preparing", "filed", "accepted", "amended")
+TAX_YEAR_STATUSES = ("preparing", "filed", "accepted", "amended", "unknown")
 TAX_DOC_STATUSES = ("expected", "available_in_portal", "received", "not_needed")
+TAX_DOC_KINDS = ("form", "supporting", "filing_confirmation")
 TAX_ITEM_KINDS = ("issue", "action", "question", "carryover")
 TAX_ITEM_SEVERITIES = ("info", "watch", "important")
 TAX_ITEM_STATUSES = ("open", "resolved")
@@ -49,6 +51,9 @@ class TaxYear(db.Model):
     filed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     accepted_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     refund_or_owed: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    refund_or_owed_confirmed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -68,6 +73,7 @@ class TaxDocument(db.Model):
     )
     year: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     form_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="form")
     issuer: Mapped[str | None] = mapped_column(String(255), nullable=True)
     account_hint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="expected")

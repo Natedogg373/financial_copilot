@@ -40,9 +40,12 @@
         <p>
           Open <strong>Taxes</strong> to see the current prep year (today: tax year
           2026, due April 15, 2027): a countdown, a “forms in” meter, a checklist
-          grouped by waiting / portal / in hand, expandable “what matters” cards
-          (ISO/AMT table when exercises exist), and a short open-questions list.
-          Prior years show a compact filed/accepted/refund summary plus downloads.
+          grouped by waiting / portal / in hand (tax forms only), expandable
+          “what matters” cards (ISO/AMT table when exercises exist; resolved items
+          sit in a collapsed group), and a short open-questions list.
+          Older years with <code>unknown</code> status use the archive layout — a compact
+          filed/accepted/refund summary plus downloads. Unconfirmed refund/owed
+          amounts are labeled <em>likely</em>.
           <strong>Archive</strong> lists every year as a timeline with a missing-docs mark.
         </p>
       </section>
@@ -77,11 +80,36 @@ curl -sS -c "$COOKIE" -b "$COOKIE" -X PUT "$BASE/api/tax/years/2026" \
     "notes": "Synthetic example year"
   }'
 
+# Older year with unknown status + unconfirmed refund
+curl -sS -c "$COOKIE" -b "$COOKIE" -X PUT "$BASE/api/tax/years/2025" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "status": "unknown",
+    "refund_or_owed": 1200,
+    "refund_or_owed_confirmed": false
+  }'
+
+# Document fields without a file (multipart still works)
+curl -sS -c "$COOKIE" -b "$COOKIE" -X POST "$BASE/api/tax/years/2026/documents" \
+  -F 'form_type=W-2' \
+  -F 'issuer=Example Corp' \
+  -F 'kind=form' \
+  -F 'status=expected'
+
+# Supporting document (does not count toward forms-in)
+curl -sS -c "$COOKIE" -b "$COOKIE" -X POST "$BASE/api/tax/years/2026/documents" \
+  -F 'form_type=Offer letter' \
+  -F 'issuer=Example Corp' \
+  -F 'kind=supporting' \
+  -F 'is_supporting=true' \
+  -F 'status=received'
+
 # Document with file upload (multipart)
 echo '%PDF-1.4 synthetic' > /tmp/example-w2.pdf
 curl -sS -c "$COOKIE" -b "$COOKIE" -X POST "$BASE/api/tax/years/2026/documents" \
   -F 'form_type=W-2' \
   -F 'issuer=Example Corp' \
+  -F 'kind=form' \
   -F 'status=received' \
   -F 'expected_by=2027-01-31' \
   -F 'key_amounts={"wages":80000,"federal_withholding":12000}' \
