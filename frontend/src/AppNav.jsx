@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { PORTFOLIO_URL } from './basePath'
 
-export const PORTFOLIO_URL = 'https://nates-portfolio.pages.dev'
+export { PORTFOLIO_URL }
 
 export const APP_TABS = [
   { id: 'home', label: 'Home' },

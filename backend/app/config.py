@@ -27,14 +27,19 @@ class Config:
     # When unset/empty, the API stays open (local docker-compose / Vite proxy).
     APP_PASSWORD = os.getenv("APP_PASSWORD", "")
 
+    # Optional URL prefix when a proxy passes /money/... through (no SCRIPT_NAME strip).
+    # Empty keeps the app at the origin root. Example: BASE_PATH=/money
+    BASE_PATH = os.getenv("BASE_PATH", "")
+
     # Built SPA directory for production image; empty disables SPA serving.
     STATIC_FOLDER = os.getenv("STATIC_FOLDER", "")
 
-    # Trust Coolify / reverse-proxy headers (X-Forwarded-For/Proto/Host).
+    # Trust reverse-proxy headers (X-Forwarded-For/Proto/Host).
+    # x_prefix defaults to 0: this proxy passes the prefix in PATH already.
     PROXY_FIX_X_FOR = int(os.getenv("PROXY_FIX_X_FOR", "1"))
     PROXY_FIX_X_PROTO = int(os.getenv("PROXY_FIX_X_PROTO", "1"))
     PROXY_FIX_X_HOST = int(os.getenv("PROXY_FIX_X_HOST", "1"))
-    PROXY_FIX_X_PREFIX = int(os.getenv("PROXY_FIX_X_PREFIX", "1"))
+    PROXY_FIX_X_PREFIX = int(os.getenv("PROXY_FIX_X_PREFIX", "0"))
     PROXY_FIX_X_PORT = int(os.getenv("PROXY_FIX_X_PORT", "1"))
 
     PLAID_CLIENT_ID = os.getenv("PLAID_CLIENT_ID", "")
@@ -57,5 +62,6 @@ class Config:
         if c.strip()
     ]
     PLAID_REDIRECT_URI = os.getenv("PLAID_REDIRECT_URI") or None
+    PLAID_WEBHOOK_URL = os.getenv("PLAID_WEBHOOK_URL") or None
     # Max transaction history to request on newly Linked Items (1–730). Default 730 (~24 mo).
     PLAID_TRANSACTIONS_DAYS_REQUESTED = int(os.getenv("PLAID_TRANSACTIONS_DAYS_REQUESTED", "730"))

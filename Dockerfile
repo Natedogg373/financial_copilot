@@ -2,7 +2,7 @@
 # Build: docker build -t financial-copilot .
 # Run:   docker run --rm -p 3007:3007 -e DATABASE_URL=... -e SECRET_KEY=... ...
 
-# --- Frontend build (same-origin /api; do not set VITE_API_BASE) ---
+# --- Frontend build (relative assets + runtime window.__BASE_PATH__; do not set VITE_API_BASE) ---
 FROM node:20-alpine AS frontend
 
 WORKDIR /frontend

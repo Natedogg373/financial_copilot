@@ -64,6 +64,9 @@
           Postgres listens on <code>localhost:5432</code>. The API runs on
           <code>http://localhost:5001</code> and applies Alembic migrations on boot.
           Health check: <code>GET /api/health</code>.
+          To serve the app at a subpath (e.g. <code>/money</code> on a Tailscale
+          proxy that passes the prefix through), set <code>BASE_PATH=/money</code>.
+          Leave it empty for this localhost root URL.
         </p>
         <p>
           Documentation lives as static HTML under <code>docs/</code> — open

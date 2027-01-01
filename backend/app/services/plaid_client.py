@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from flask import current_app
+
+from app.base_path import plaid_redirect_uri, plaid_webhook_url
 from plaid import ApiClient, Configuration
 from plaid.api import plaid_api
 from plaid.model.country_code import CountryCode
@@ -86,9 +88,12 @@ def create_link_token(
         "language": "en",
         "user": LinkTokenCreateRequestUser(client_user_id=client_user_id),
     }
-    redirect = current_app.config.get("PLAID_REDIRECT_URI")
+    redirect = plaid_redirect_uri()
     if redirect:
         kwargs["redirect_uri"] = redirect
+    webhook = plaid_webhook_url()
+    if webhook:
+        kwargs["webhook"] = webhook
 
     if access_token:
         kwargs["access_token"] = access_token

@@ -11,6 +11,8 @@ describe('AppNav', () => {
     render(<AppNav current="home" onNavigate={() => {}} />)
 
     const link = screen.getByRole('link', { name: /portfolio/i })
+    expect(link).toHaveAttribute('href', '/')
+    expect(PORTFOLIO_URL).toBe('/')
     expect(link).toHaveAttribute('href', PORTFOLIO_URL)
     expect(link.getAttribute('target')).toBeNull()
     expect(link.textContent).toContain('← Portfolio')

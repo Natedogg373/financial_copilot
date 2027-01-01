@@ -54,7 +54,8 @@ def test_login_page_renders_when_gate_set(app_factory):
     assert b"Financial Copilot" in res.data
     assert b'type="password"' in res.data
     assert b'class="portfolio-link"' in res.data
-    assert b"https://nates-portfolio.pages.dev" in res.data
+    assert b'href="/"' in res.data
+    assert b"nates-portfolio" not in res.data
     assert b"&larr; Portfolio" in res.data or "← Portfolio".encode("utf-8") in res.data
     assert b'target="_blank"' not in res.data
 

@@ -36,6 +36,7 @@ def app_factory(tmp_path):
             SECRET_KEY = "test-secret-key-not-for-production"
             APP_PASSWORD = ""
             STATIC_FOLDER = ""
+            BASE_PATH = ""
             # Avoid real DB work in gate unit tests; health tests mock the session.
             SQLALCHEMY_DATABASE_URI = "sqlite+pysqlite:///:memory:"
 

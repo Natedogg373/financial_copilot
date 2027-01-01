@@ -536,14 +536,15 @@ export default function FuturePage() {
             <p className="empty">Loading forecast…</p>
           ) : mode === 'net_worth' ? (
             <ResponsiveContainer width="100%" height={360}>
-              <ComposedChart data={chartData} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
+              <ComposedChart data={chartData} margin={{ top: 8, right: 4, left: 0, bottom: 8 }}>
                 <CartesianGrid stroke="rgba(44,74,58,0.1)" />
                 <XAxis
                   dataKey="year_month"
                   tick={{ fill: '#5f7368', fontSize: 11 }}
-                  minTickGap={28}
+                  minTickGap={24}
                 />
                 <YAxis
+                  width={40}
                   tick={{ fill: '#5f7368', fontSize: 11 }}
                   tickFormatter={(v) =>
                     new Intl.NumberFormat('en-US', {
@@ -605,12 +606,12 @@ export default function FuturePage() {
                   stroke="#1c2a24"
                   strokeDasharray="6 4"
                   strokeWidth={1.75}
-                  ifOverflow="extendDomain"
+                  ifOverflow="hidden"
                   label={{
                     value: 'Today (Home)',
                     position: 'insideBottomLeft',
                     fill: '#1c2a24',
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: 600,
                   }}
                 />
@@ -619,7 +620,7 @@ export default function FuturePage() {
             </ResponsiveContainer>
           ) : (
             <ResponsiveContainer width="100%" height={360}>
-              <LineChart data={chartData} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
+              <LineChart data={chartData} margin={{ top: 8, right: 4, left: 0, bottom: 8 }}>
                 <CartesianGrid stroke="rgba(44,74,58,0.1)" />
                 <XAxis
                   dataKey="year_month"
@@ -627,6 +628,7 @@ export default function FuturePage() {
                   minTickGap={28}
                 />
                 <YAxis
+                  width={40}
                   tick={{ fill: '#5f7368', fontSize: 11 }}
                   tickFormatter={(v) =>
                     new Intl.NumberFormat('en-US', {
