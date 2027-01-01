@@ -32,7 +32,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Sign in · Financial Copilot</title>
   <style>
     :root {
@@ -47,9 +47,11 @@ _LOGIN_HTML = """<!DOCTYPE html>
       --ring: rgba(111, 191, 138, 0.45);
     }
     * { box-sizing: border-box; }
+    html { max-width: 100%; }
     body {
       margin: 0;
       min-height: 100vh;
+      min-height: 100dvh;
       font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
       color: var(--ink);
       background:
@@ -58,7 +60,8 @@ _LOGIN_HTML = """<!DOCTYPE html>
         linear-gradient(165deg, var(--bg0), var(--bg1));
       display: grid;
       grid-template-rows: auto 1fr;
-      padding: 0;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+        env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     }
     .topbar {
       display: flex;
@@ -71,7 +74,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
     .portfolio-link {
       display: inline-flex;
       align-items: center;
-      min-height: 2.5rem;
+      min-height: 44px;
       padding: 0.35rem 0.15rem;
       color: var(--accent);
       font-family: "Segoe UI", system-ui, sans-serif;
@@ -122,6 +125,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
     }
     input[type="password"] {
       width: 100%;
+      min-height: 44px;
       border: 1px solid transparent;
       border-radius: 0.55rem;
       background: var(--field);
@@ -137,6 +141,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
     button {
       margin-top: 1rem;
       width: 100%;
+      min-height: 44px;
       border: 0;
       border-radius: 0.55rem;
       background: var(--accent);
