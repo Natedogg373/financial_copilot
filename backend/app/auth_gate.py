@@ -51,6 +51,41 @@ _LOGIN_HTML = """<!DOCTYPE html>
         radial-gradient(900px 500px at 100% 0%, #1e3a2c 0%, transparent 50%),
         linear-gradient(165deg, var(--bg0), var(--bg1));
       display: grid;
+      grid-template-rows: auto 1fr;
+      padding: 0;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      width: min(100%, 22rem);
+      max-width: calc(100% - 1.5rem);
+      margin: 0.85rem auto 0;
+      padding: 0 0.15rem;
+    }
+    .portfolio-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.5rem;
+      padding: 0.35rem 0.15rem;
+      color: var(--accent);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-size: 0.92rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .portfolio-link:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.18em;
+    }
+    .portfolio-link:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: 0.25rem;
+    }
+    .login-shell {
+      display: grid;
       place-items: center;
       padding: 1.5rem;
     }
@@ -116,17 +151,22 @@ _LOGIN_HTML = """<!DOCTYPE html>
   </style>
 </head>
 <body>
-  <main>
-    <h1 class="brand">Financial Copilot</h1>
-    <p>Enter the shared password to open this private instance.</p>
-    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-    <form method="post" action="{{ url_for('auth_gate.login') }}" autocomplete="current-password">
-      <input type="hidden" name="next" value="{{ next_url or '/' }}" />
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" required autofocus />
-      <button type="submit">Sign in</button>
-    </form>
-  </main>
+  <div class="topbar">
+    <a class="portfolio-link" href="https://nates-portfolio.pages.dev">← Portfolio</a>
+  </div>
+  <div class="login-shell">
+    <main>
+      <h1 class="brand">Financial Copilot</h1>
+      <p>Enter the shared password to open this private instance.</p>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{{ url_for('auth_gate.login') }}" autocomplete="current-password">
+        <input type="hidden" name="next" value="{{ next_url or '/' }}" />
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required autofocus />
+        <button type="submit">Sign in</button>
+      </form>
+    </main>
+  </div>
 </body>
 </html>
 """
