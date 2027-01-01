@@ -4,7 +4,7 @@
 
 Local docker-compose is designed for **your machine** (`localhost`) with **no login**: any process that can reach the API can read and mutate data under the default user.
 
-For a **self-hosted** single-container deploy (e.g. Coolify on a private tailnet), set `APP_PASSWORD` so a shared password gate protects the SPA, static assets, and `/api/*`. `GET /health` stays open for probes. This is a **shared password**, not per-user accounts — still keep the instance off the public internet when you can.
+For a **self-hosted** single-container deploy (e.g. Coolify on a private tailnet), set `APP_PASSWORD` so a shared password gate protects the SPA, static assets, and `/api/*`. `GET /health` stays open for probes (and `GET {BASE_PATH}/health` when `BASE_PATH` is set). This is a **shared password**, not per-user accounts — still keep the instance off the public internet when you can. When serving at a subpath, Plaid Link `redirect_uri` and the webhook URL must be allow-listed in the Plaid dashboard for the prefixed origin.
 
 **Do not** expose Postgres publicly. Prefer private networking even when `APP_PASSWORD` is set.
 

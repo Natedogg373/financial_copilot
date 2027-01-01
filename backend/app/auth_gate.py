@@ -10,7 +10,6 @@ import hashlib
 import hmac
 import secrets
 from datetime import timedelta
-from urllib.parse import urlparse
 
 from flask import (
     Flask,
@@ -20,6 +19,13 @@ from flask import (
     request,
     session,
     url_for,
+)
+
+from app.base_path import (
+    is_api_path,
+    is_open_health_path,
+    is_webhook_path,
+    safe_next_url,
 )
 
 _LOGIN_HTML = """<!DOCTYPE html>
@@ -152,15 +158,15 @@ _LOGIN_HTML = """<!DOCTYPE html>
 </head>
 <body>
   <div class="topbar">
-    <a class="portfolio-link" href="https://nates-portfolio.pages.dev">← Portfolio</a>
+    <a class="portfolio-link" href="/">← Portfolio</a>
   </div>
   <div class="login-shell">
     <main>
       <h1 class="brand">Financial Copilot</h1>
       <p>Enter the shared password to open this private instance.</p>
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-      <form method="post" action="{{ url_for('auth_gate.login') }}" autocomplete="current-password">
-        <input type="hidden" name="next" value="{{ next_url or '/' }}" />
+      <form method="post" action="{{ login_action }}" autocomplete="current-password">
+        <input type="hidden" name="next" value="{{ next_url }}" />
         <label for="password">Password</label>
         <input id="password" name="password" type="password" required autofocus />
         <button type="submit">Sign in</button>
@@ -179,21 +185,8 @@ def password_matches(provided: str, expected: str) -> bool:
     return hmac.compare_digest(a, b)
 
 
-def _safe_next_url(raw: str | None) -> str:
-    if not raw:
-        return "/"
-    parsed = urlparse(raw)
-    if parsed.scheme or parsed.netloc:
-        return "/"
-    if not raw.startswith("/"):
-        return "/"
-    if raw.startswith("//"):
-        return "/"
-    return raw
-
-
 def _wants_json() -> bool:
-    if request.path.startswith("/api"):
+    if is_api_path(request.path):
         return True
     best = request.accept_mimetypes.best
     return best == "application/json"
@@ -204,8 +197,12 @@ def init_password_gate(app: Flask) -> None:
     if not password:
         return
 
+    prefix = app.config.get("BASE_PATH") or ""
+    login_action = f"{prefix}/login" if prefix else "/login"
+
     app.config["APP_PASSWORD"] = password
     app.config["SESSION_COOKIE_NAME"] = "fc_session"
+    app.config["SESSION_COOKIE_PATH"] = prefix or "/"
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
@@ -218,21 +215,22 @@ def init_password_gate(app: Flask) -> None:
     @bp.get("/login")
     def login():
         if session.get("authenticated"):
-            return redirect(_safe_next_url(request.args.get("next")))
+            return redirect(safe_next_url(request.args.get("next")))
         return render_template_string(
             _LOGIN_HTML,
             error=None,
-            next_url=_safe_next_url(request.args.get("next")),
+            next_url=safe_next_url(request.args.get("next")),
+            login_action=login_action,
         )
 
     @bp.post("/login")
     def login_submit():
         json_body = request.get_json(silent=True) if request.is_json else None
         if json_body is not None:
-            next_url = _safe_next_url(json_body.get("next"))
+            next_url = safe_next_url(json_body.get("next"))
             provided = str(json_body.get("password") or "")
         else:
-            next_url = _safe_next_url(request.form.get("next") or request.args.get("next"))
+            next_url = safe_next_url(request.form.get("next") or request.args.get("next"))
             provided = request.form.get("password") or ""
         if password_matches(provided, app.config["APP_PASSWORD"]):
             session.clear()
@@ -250,6 +248,7 @@ def init_password_gate(app: Flask) -> None:
                 _LOGIN_HTML,
                 error="Incorrect password.",
                 next_url=next_url,
+                login_action=login_action,
             ),
             401,
         )
@@ -259,16 +258,18 @@ def init_password_gate(app: Flask) -> None:
         session.clear()
         return redirect(url_for("auth_gate.login"))
 
-    app.register_blueprint(bp)
+    app.register_blueprint(bp, url_prefix=prefix or None)
 
     @app.before_request
     def _configure_secure_cookie():
-        # Honor ProxyFix so Coolify TLS termination sets Secure correctly.
+        # Honor ProxyFix so TLS termination sets Secure correctly.
         app.config["SESSION_COOKIE_SECURE"] = bool(request.is_secure)
 
     @app.before_request
     def _enforce_password_gate():
-        if request.method == "GET" and request.path == "/health":
+        if request.method == "GET" and is_open_health_path(request.path):
+            return None
+        if request.method == "POST" and is_webhook_path(request.path):
             return None
         if request.endpoint and request.endpoint.startswith("auth_gate."):
             return None

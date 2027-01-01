@@ -1,4 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_BASE || ''
+import { withBase } from './basePath'
+
+const API_ORIGIN = import.meta.env.VITE_API_BASE || ''
 
 export function formatClientError(err) {
   if (err == null) return 'Something went wrong'
@@ -44,8 +46,9 @@ async function request(path, options = {}) {
   if (!isForm && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json'
   }
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${API_ORIGIN}${withBase(path)}`, {
     ...options,
+    credentials: 'same-origin',
     headers,
   })
   const data = await parseResponseBody(res)
@@ -158,5 +161,5 @@ export const api = {
       body: form,
     })
   },
-  taxDocumentFileUrl: (id) => `${API_BASE}/api/tax/documents/${id}/file`,
+  taxDocumentFileUrl: (id) => `${API_ORIGIN}${withBase(`/api/tax/documents/${id}/file`)}`,
 }

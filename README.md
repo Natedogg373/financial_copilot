@@ -117,15 +117,16 @@ One production container serves the built React SPA and the Flask API on a singl
 | `TOKEN_ENCRYPTION_KEY` | Fernet key for Plaid tokens at rest |
 | `PLAID_CLIENT_ID` / `PLAID_SECRET` / `PLAID_ENV` | BYOK Plaid credentials |
 | `PLAID_PRODUCTS` / `PLAID_OPTIONAL_PRODUCTS` / `PLAID_COUNTRY_CODES` | Optional overrides |
-| `PLAID_REDIRECT_URI` / `PLAID_TRANSACTIONS_DAYS_REQUESTED` | Optional |
+| `PLAID_REDIRECT_URI` / `PLAID_WEBHOOK_URL` / `PLAID_TRANSACTIONS_DAYS_REQUESTED` | Optional; with `BASE_PATH` set, redirect/webhook URLs are derived from the forwarded host if unset |
 | `FRONTEND_ORIGIN` | Public app origin (same-origin SPA; set to your Coolify URL) |
 | `APP_PASSWORD` | Shared password gate (recommended on any non-localhost host) |
+| `BASE_PATH` | Optional prefix (`/money`) when a proxy passes `/money/...` through. Empty = origin root |
 | `PORT` | Listen port (default `3007`; Coolify may inject this) |
 | `DEFAULT_USER_ID` / `DEFAULT_USER_EMAIL` | Single-user bootstrap |
-| `PROXY_FIX_X_*` | Optional ProxyFix hop counts (defaults are fine behind Coolify) |
+| `PROXY_FIX_X_*` | Hop counts. Keep `PROXY_FIX_X_PREFIX=0` (default) when the proxy does **not** strip the prefix |
 
-3. Publish only on your tailnet (or equivalent private network). Health check: `GET /health` (no auth; includes `database` status).
-4. Open the app URL → `/login` when `APP_PASSWORD` is set → SPA at `/` with `/api/*` same-origin.
+3. Publish only on your tailnet (or equivalent private network). Health check: `GET /health` (no auth; includes `database` status). With `BASE_PATH=/money`, the app is at `/money/` and `/money/health` is also open; root `/health` stays for the platform healthcheck.
+4. Open the app URL → `/login` (or `/money/login`) when `APP_PASSWORD` is set → SPA at `/` (or `/money/`) with `/api/*` same-origin (prefixed when `BASE_PATH` is set). **← Portfolio** always goes to `/` on the same origin.
 
 Local `docker compose` + Vite proxy is unchanged: leave `APP_PASSWORD` empty.
 

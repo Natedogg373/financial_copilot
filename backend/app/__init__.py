@@ -5,6 +5,7 @@ from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from app.base_path import normalize_base_path
 from app.config import Config
 from app.extensions import db
 
@@ -50,20 +51,30 @@ def create_app(config_object: type = Config) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_object)
 
+    base = normalize_base_path(app.config.get("BASE_PATH"))
+    app.config["BASE_PATH"] = base
+    # Prefix is in PATH_INFO (proxy pass-through). Do not set APPLICATION_ROOT
+    # to BASE_PATH — Flask would treat it as SCRIPT_NAME and url_for would
+    # emit /login instead of /money/login (or double the prefix).
+    app.config["APPLICATION_ROOT"] = "/"
+    app.config["SESSION_COOKIE_NAME"] = "fc_session"
+    app.config["SESSION_COOKIE_PATH"] = base or "/"
+
     app.wsgi_app = ProxyFix(
         app.wsgi_app,
         x_for=app.config.get("PROXY_FIX_X_FOR", 1),
         x_proto=app.config.get("PROXY_FIX_X_PROTO", 1),
         x_host=app.config.get("PROXY_FIX_X_HOST", 1),
         x_port=app.config.get("PROXY_FIX_X_PORT", 1),
-        x_prefix=app.config.get("PROXY_FIX_X_PREFIX", 1),
+        # Default 0: prefix is already in PATH. Applying X-Forwarded-Prefix too
+        # would make url_for emit /money/money/...
+        x_prefix=app.config.get("PROXY_FIX_X_PREFIX", 0),
     )
 
-    CORS(
-        app,
-        resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}},
-        supports_credentials=True,
-    )
+    cors_paths = {r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}}
+    if base:
+        cors_paths[rf"{base}/api/*"] = {"origins": app.config["FRONTEND_ORIGIN"]}
+    CORS(app, resources=cors_paths, supports_credentials=True)
 
     db.init_app(app)
     _warn_if_insecure_config(app)
@@ -86,18 +97,27 @@ def create_app(config_object: type = Config) -> Flask:
     # Password gate before API blueprints so before_request hooks register early.
     init_password_gate(app)
 
-    app.register_blueprint(health_bp)
-    app.register_blueprint(plaid_bp, url_prefix="/api/plaid")
-    app.register_blueprint(sync_bp, url_prefix="/api/sync")
-    app.register_blueprint(accounts_bp, url_prefix="/api")
-    app.register_blueprint(mart_bp, url_prefix="/api/mart")
-    app.register_blueprint(forecast_bp, url_prefix="/api/forecast")
-    app.register_blueprint(cards_bp, url_prefix="/api/cards")
-    app.register_blueprint(recurring_bp, url_prefix="/api/recurring")
-    app.register_blueprint(budget_bp, url_prefix="/api/budget")
-    app.register_blueprint(home_bp, url_prefix="/api/home")
-    app.register_blueprint(illiquid_bp, url_prefix="/api/illiquid")
-    app.register_blueprint(tax_bp, url_prefix="/api/tax")
+    app.register_blueprint(health_bp, url_prefix=base or None)
+    if base:
+        from app.blueprints.health import health_root
+
+        app.add_url_rule(
+            "/health",
+            endpoint="health_coolify",
+            view_func=health_root,
+            methods=["GET"],
+        )
+    app.register_blueprint(plaid_bp, url_prefix=f"{base}/api/plaid")
+    app.register_blueprint(sync_bp, url_prefix=f"{base}/api/sync")
+    app.register_blueprint(accounts_bp, url_prefix=f"{base}/api")
+    app.register_blueprint(mart_bp, url_prefix=f"{base}/api/mart")
+    app.register_blueprint(forecast_bp, url_prefix=f"{base}/api/forecast")
+    app.register_blueprint(cards_bp, url_prefix=f"{base}/api/cards")
+    app.register_blueprint(recurring_bp, url_prefix=f"{base}/api/recurring")
+    app.register_blueprint(budget_bp, url_prefix=f"{base}/api/budget")
+    app.register_blueprint(home_bp, url_prefix=f"{base}/api/home")
+    app.register_blueprint(illiquid_bp, url_prefix=f"{base}/api/illiquid")
+    app.register_blueprint(tax_bp, url_prefix=f"{base}/api/tax")
 
     # SPA catch-all last so /api/* and auth routes win.
     init_spa(app)

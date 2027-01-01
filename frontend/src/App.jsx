@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { usePlaidLink } from 'react-plaid-link'
 import { api, formatClientError } from './api'
+import { getBasePath } from './basePath'
 import leafWash from './assets/home-leaf-wash.jpg'
 import AppNav from './AppNav'
 import BudgetPage from './BudgetPage'
@@ -249,26 +251,50 @@ function SubscriptionsTab() {
   )
 }
 
-export default function App() {
-  const [tab, setTab] = useState('home')
+const TAB_ROUTES = {
+  home: '/',
+  budget: '/budget',
+  taxes: '/taxes',
+  future: '/future',
+  subscriptions: '/subscriptions',
+  cards: '/cards',
+}
+
+function tabFromPath(pathname) {
+  const clean = pathname.replace(/\/+$/, '') || '/'
+  if (clean === '/' || clean === '') return 'home'
+  const id = clean.replace(/^\//, '').split('/')[0]
+  return TAB_ROUTES[id] ? id : 'home'
+}
+
+function AppShell() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const tab = tabFromPath(location.pathname)
+  const onNavigate = (id) => navigate(TAB_ROUTES[id] || '/')
 
   return (
     <div className={`shell ${tab === 'home' ? 'shell-home' : ''}`}>
-      <AppNav current={tab} onNavigate={setTab} />
-      {tab === 'home' ? (
-        <HomePage onNavigate={setTab} />
-      ) : tab === 'budget' ? (
-        <BudgetPage />
-      ) : tab === 'taxes' ? (
-        <TaxesPage />
-      ) : tab === 'future' ? (
-        <FuturePage />
-      ) : tab === 'subscriptions' ? (
-        <SubscriptionsTab />
-      ) : (
-        <CardOptimizerTab />
-      )}
+      <AppNav current={tab} onNavigate={onNavigate} />
+      <Routes>
+        <Route path="/" element={<HomePage onNavigate={onNavigate} />} />
+        <Route path="/budget" element={<BudgetPage />} />
+        <Route path="/taxes" element={<TaxesPage />} />
+        <Route path="/future" element={<FuturePage />} />
+        <Route path="/subscriptions" element={<SubscriptionsTab />} />
+        <Route path="/cards" element={<CardOptimizerTab />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </div>
+  )
+}
+
+export default function App() {
+  const basename = getBasePath() || undefined
+  return (
+    <BrowserRouter basename={basename}>
+      <AppShell />
+    </BrowserRouter>
   )
 }
 
